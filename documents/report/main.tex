@@ -1,0 +1,78 @@
+% Báo cáo bài tập lớn — Tính toán song song
+% Biên dịch:  latexmk -pdf main.tex      (hoặc pdflatex -> bibtex -> pdflatex x2)
+% Mỗi chương nằm trong sections/, hình trong figures/, tài liệu tham khảo trong references.bib.
+\documentclass[12pt, a4paper]{report}
+
+\usepackage[T1, T5]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[vietnamese]{babel}
+\usepackage{lmodern}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{microtype}
+\linespread{1.25}  % giãn dòng ~1,5 (không cần gói setspace)
+
+\usepackage{amsmath, amssymb, amsthm}
+\usepackage{graphicx}
+\graphicspath{{figures/}{../assets/}}
+\usepackage{booktabs, array}
+\usepackage{caption, subcaption}
+\usepackage{float}
+\usepackage{xcolor}
+\usepackage{algorithm}
+\usepackage[noend]{algpseudocode}
+\usepackage{listings}
+\usepackage{enumitem}
+\usepackage{hyperref}
+
+\definecolor{husred}{RGB}{120, 0, 0}
+\hypersetup{colorlinks=true, linkcolor=husred, citecolor=husred, urlcolor=husred}
+
+% Tên tiếng Việt cho các môi trường
+\floatname{algorithm}{Thuật toán}
+\renewcommand{\lstlistingname}{Mã nguồn}
+
+\lstdefinestyle{cpp}{
+  language=C++,
+  basicstyle=\ttfamily\small,
+  keywordstyle=\color{husred}\bfseries,
+  commentstyle=\color{black!55}\itshape,
+  morekeywords={pragma, omp, parallel, for, schedule, atomic, reduction},
+  frame=single, rulecolor=\color{black!25},
+  columns=fullflexible, keepspaces=true, showstringspaces=false,
+  numbers=left, numberstyle=\tiny\color{black!50},
+  texcl=true,  % comment do LaTeX xử lý nên viết được tiếng Việt
+}
+\lstset{style=cpp}
+
+% Ký hiệu dùng chung
+\newcommand{\Ck}{C_k}
+\newcommand{\Lk}{L_k}
+\newcommand{\minsup}{\mathit{minsup}}
+\newcommand{\supp}{\operatorname{supp}}
+\newcommand{\todo}[1]{\textcolor{red}{\textbf{[TODO: #1]}}}
+
+\begin{document}
+
+\input{sections/00-title}
+
+\pagenumbering{roman}
+\tableofcontents
+\listoffigures
+\listoftables
+\clearpage
+\pagenumbering{arabic}
+
+\input{sections/01-introduction}
+\input{sections/02-background}
+\input{sections/03-parallelization}
+\input{sections/04-implementation}
+\input{sections/05-experiments}
+\input{sections/06-conclusion}
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\appendix
+\input{sections/appendix-tasks}
+
+\end{document}

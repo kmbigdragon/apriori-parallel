@@ -1,0 +1,83 @@
+% Slide thuyết trình — cùng bảng màu với slide giữa kỳ.
+% Biên dịch: latexmk -pdf main.tex
+\documentclass[10pt, xcolor=table]{beamer}
+\usepackage[T1, T5]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[vietnamese]{babel}
+\usepackage{lmodern}
+\usepackage{graphicx}
+\graphicspath{{../report/figures/}{../assets/}}
+\usepackage{booktabs}
+\usepackage{amsmath, amssymb}
+\usepackage{listings}
+
+\usetheme{CambridgeUS}
+\usecolortheme{dolphin}
+\definecolor{myNewColorA}{RGB}{120, 0, 0}
+\definecolor{myNewColorB}{RGB}{160, 30, 30}
+\definecolor{myNewColorC}{RGB}{220, 130, 130}
+\setbeamercolor*{palette primary}{bg=myNewColorC}
+\setbeamercolor*{palette secondary}{bg=myNewColorB, fg=white}
+\setbeamercolor*{palette tertiary}{bg=myNewColorA, fg=white}
+\setbeamercolor*{titlelike}{fg=myNewColorA}
+\setbeamercolor*{title}{bg=myNewColorA, fg=white}
+\setbeamercolor*{item}{fg=myNewColorA}
+\setbeamercolor{block title}{bg=myNewColorA, fg=white}
+\setbeamercolor{block body}{bg=myNewColorC!5, fg=black}
+\usefonttheme{professionalfonts}
+\setbeamertemplate{navigation symbols}{}
+
+\lstset{language=C++, basicstyle=\ttfamily\scriptsize, keywordstyle=\color{myNewColorA}\bfseries,
+        commentstyle=\color{black!55}\itshape, columns=fullflexible, texcl=true,
+        frame=single, rulecolor=\color{myNewColorC}}
+
+\title[Apriori song song với OpenMP]{Song song hoá thuật toán Apriori\\khai phá tập phổ biến với OpenMP}
+\subtitle{Parallelizing the Apriori Algorithm for Frequent Itemset Mining using OpenMP}
+\author[Nhóm Minh -- Mai -- Nam -- Trang]{Trần Đăng Quang Minh \and Nguyễn Thị Thanh Mai \and
+        Nguyễn Xuân Nam \and Nguyễn Thị Hiền Trang}
+\institute[HUS]{Trường Đại học Khoa học Tự nhiên, ĐHQG Hà Nội\\Khoa Toán -- Cơ -- Tin học}
+\date{Hà Nội, 2026}
+\titlegraphic{\includegraphics[height=0.9cm]{HUS.png}\hspace{1cm}\includegraphics[height=0.9cm]{TCT.png}}
+
+\begin{document}
+
+\begin{frame}[plain]
+  \titlepage
+\end{frame}
+
+\begin{frame}{Nội dung}
+  \tableofcontents
+\end{frame}
+
+\section{Bài toán và thuật toán Apriori}
+\begin{frame}{Khai phá tập phổ biến}
+  % TODO
+  \begin{itemize}
+    \item Định nghĩa support, tập phổ biến
+    \item Tính chất Apriori và apriori-gen (join + prune)
+  \end{itemize}
+\end{frame}
+
+\section{Song song hoá}
+\begin{frame}{Count Distribution vs Data Distribution}
+  % TODO
+\end{frame}
+
+\section{Cài đặt với OpenMP}
+\begin{frame}{Các chỉ thị OpenMP đã dùng}
+  % TODO
+\end{frame}
+
+\section{Thực nghiệm}
+\begin{frame}{Tăng tốc}
+  \centering
+  \IfFileExists{../report/figures/speedup.pdf}{%
+    \includegraphics[width=\linewidth]{speedup.pdf}}{TODO: sinh hình bằng scripts/plot\_results.py}
+\end{frame}
+
+\section{Kết luận}
+\begin{frame}{Kết luận}
+  % TODO
+\end{frame}
+
+\end{document}

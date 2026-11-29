@@ -1,0 +1,10 @@
+# Code style for the whole team. VS Code (C/C++ extension) applies it with
+# "Format Document" (Shift+Alt+F); from a terminal: clang-format -i src/*.cpp src/*.hpp tests/*.cpp
+BasedOnStyle: Google
+IndentWidth: 4
+ColumnLimit: 100
+AccessModifierOffset: -4
+AllowShortCaseLabelsOnASingleLine: true
+AllowShortFunctionsOnASingleLine: Inline
+DerivePointerAlignment: false
+PointerAlignment: Left

@@ -1,0 +1,37 @@
+\chapter{Song song hoá thuật toán Apriori}
+\label{chap:parallel}
+
+% Gợi ý nội dung:
+%  - Phân tích thời gian: bước đếm support chiếm phần lớn (đo được ~95% trên chess).
+%  - Các phần có thể song song: đếm L1, sinh ứng viên, đếm support; phần tuần tự còn lại
+%    (dựng trie, lọc L_k) và định luật Amdahl.
+%  - Ba thuật toán của Agrawal & Shafer [3] trên máy bộ nhớ phân tán:
+%      Count Distribution, Data Distribution, Candidate Distribution.
+%  - Chuyển sang bộ nhớ dùng chung (OpenMP): cái gì thay đổi? (không cần truyền thông,
+%    nhưng có tranh chấp bộ nhớ, false sharing, cân bằng tải).
+%  - Bảng so sánh: chia gì, dữ liệu dùng chung, đồng bộ, bộ nhớ phụ.
+
+\section{Phân tích các phần của thuật toán}
+\todo{phần nào song song được, phần nào tuần tự}
+
+\section{Các chiến lược của Agrawal và Shafer}
+\todo{Count Distribution, Data Distribution, Candidate Distribution~\cite{agrawal1996parallel}}
+
+\section{Áp dụng cho bộ nhớ dùng chung}
+
+\begin{table}[H]
+  \centering
+  \caption{So sánh các chiến lược đếm support được cài đặt}
+  \label{tab:strategies}
+  \small
+  \begin{tabular}{@{}lllll@{}}
+    \toprule
+    Chiến lược & Chia công việc & Mảng đếm & Đồng bộ & Bộ nhớ phụ \\
+    \midrule
+    \texttt{cd}     & giao dịch & riêng mỗi luồng & cộng dồn cuối pha & $p \cdot |\Ck|$ \\
+    \texttt{dd}     & ứng viên (cây con) & dùng chung, rời nhau & không & $0$ \\
+    \texttt{atomic} & giao dịch & dùng chung & \texttt{omp atomic} & $0$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+\todo{phân tích ưu nhược điểm từng chiến lược}

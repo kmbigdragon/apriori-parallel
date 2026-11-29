@@ -1,0 +1,67 @@
+# ---- Build output ------------------------------------------------------------
+build/
+build-*/
+cmake-build-*/
+out/
+compile_commands.json
+*.exe
+*.o
+*.obj
+*.a
+*.lib
+*.dll
+*.so
+*.dylib
+*.pdb
+*.ilk
+
+# ---- Datasets ----------------------------------------------------------------
+# Downloaded by scripts/download_datasets.py; too large for git.
+# Small hand-made files go in data/sample/ and ARE committed.
+data/raw/
+*.part
+
+# Itemset lists written with `apriori -o` can be hundreds of MB: put them in output/.
+output/
+
+# ---- LaTeX -------------------------------------------------------------------
+*.aux
+*.bbl
+*.bcf
+*.blg
+*.fdb_latexmk
+*.fls
+*.lof
+*.log
+*.lot
+*.nav
+*.out
+*.run.xml
+*.snm
+*.synctex.gz
+*.synctex(busy)
+*.toc
+*.vrb
+*.xdv
+_minted*/
+# Compiled documents (the final submission can be added with `git add -f`).
+# Figures in documents/report/figures/*.pdf are NOT ignored.
+documents/report/main.pdf
+documents/slides/main.pdf
+
+# ---- Python ------------------------------------------------------------------
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.ipynb_checkpoints/
+
+# ---- Editors and OS ----------------------------------------------------------
+.vscode/
+.idea/
+.vs/
+*.swp
+*~
+.DS_Store
+Thumbs.db
+desktop.ini

@@ -1,0 +1,13 @@
+# Normalise line endings: LF in the repository, native on checkout.
+* text=auto
+
+# Files that must keep LF everywhere (scripts and data parsed by tools).
+*.py   text eol=lf
+*.sh   text eol=lf
+*.dat  text eol=lf
+*.csv  text eol=lf
+
+# Binary files
+*.pdf  binary
+*.png  binary
+*.jpg  binary

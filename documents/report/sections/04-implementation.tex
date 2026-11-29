@@ -1,0 +1,45 @@
+\chapter{Cài đặt}
+\label{chap:impl}
+
+% Gợi ý nội dung:
+%  - Cấu trúc mã nguồn (src/): dataset, candidate_gen, trie, counting, apriori, main.
+%  - Biểu diễn dữ liệu: CSR cho giao dịch, mã hoá lại item theo support tăng dần.
+%  - Trie phẳng theo từng mức, duyệt bằng merge + galloping search.
+%  - Các chỉ thị OpenMP đã dùng và lý do: parallel, for, schedule(runtime/dynamic),
+%    atomic, if, num_threads; mảng đếm riêng + reduction song song.
+%  - Các vấn đề hiệu năng: false sharing (vì sao mỗi chunk chỉ ghi một lần),
+%    cân bằng tải khi sinh ứng viên, first-touch, độ phân giải của omp_get_wtime trên MinGW.
+%  - Kiểm thử tính đúng: so với brute force, giữa các chiến lược.
+
+Chương trình viết bằng C++17 và OpenMP~\cite{openmp52}.
+
+\section{Tổ chức mã nguồn}
+\todo{mô tả các module}
+
+\section{Đếm support với Count Distribution}
+Mỗi luồng đếm vào mảng riêng, sau đó các mảng được cộng song song.
+Đoạn mã dưới đây trích từ tệp \texttt{src/counting.cpp}.
+
+\begin{lstlisting}
+#pragma omp parallel num_threads(threads)
+{
+    // mỗi luồng tự cấp phát mảng đếm của mình (first-touch)
+    auto& mine = local[omp_get_thread_num()];
+    mine.assign(m, 0);
+    #pragma omp for schedule(runtime)
+    for (index_t t = 0; t < n; ++t)
+        trie.count(db.begin(t), db.length(t), 0, roots, inc);
+    // rào chắn ngầm định: mọi mảng riêng đã đếm xong
+    #pragma omp for schedule(static)
+    for (index_t c = 0; c < m; ++c) {
+        count_t sum = 0;
+        for (int p = 0; p < team; ++p) sum += local[p][c];
+        counts[c] = sum;
+    }
+}
+\end{lstlisting}
+
+\todo{giải thích Data Distribution, atomic, sinh ứng viên song song}
+
+\section{Kiểm thử}
+\todo{mô tả tests/test\_apriori.cpp}

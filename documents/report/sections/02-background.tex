@@ -1,0 +1,46 @@
+\chapter{Cơ sở lý thuyết}
+\label{chap:background}
+
+% Gợi ý nội dung:
+%  - Định nghĩa: tập mục I, giao dịch, CSDL D, support, minsup, tập phổ biến, luật kết hợp.
+%  - Tính chất Apriori (anti-monotone): mọi tập con của tập phổ biến đều phổ biến.
+%  - Thuật toán Apriori (Thuật toán 1), apriori-gen: bước join và prune.
+%  - Đếm support: hash tree trong [2]; nhóm dùng cây tiền tố (trie) như Borgelt [4].
+%  - Ví dụ chạy tay trên CSDL 4 giao dịch của [2] (data/sample/agrawal94.dat).
+%  - Độ phức tạp, số lần quét CSDL.
+
+\section{Bài toán khai phá tập phổ biến}
+Cho tập mục $I = \{i_1, \dots, i_m\}$ và cơ sở dữ liệu giao dịch $D$, mỗi giao dịch
+$T \subseteq I$. Độ hỗ trợ của tập mục $X$ là
+\[
+  \supp(X) = \bigl|\{\, T \in D : X \subseteq T \,\}\bigr| .
+\]
+$X$ là \emph{tập phổ biến} nếu $\supp(X) \ge \minsup$.
+\todo{hoàn thiện định nghĩa, ví dụ}
+
+\section{Thuật toán Apriori}
+
+\begin{algorithm}[H]
+  \caption{Apriori~\cite{agrawal1994fast}}
+  \label{alg:apriori}
+  \begin{algorithmic}[1]
+    \State $L_1 \gets \{\text{các tập phổ biến 1 phần tử}\}$
+    \For{$k \gets 2$; $L_{k-1} \neq \emptyset$; $k \gets k + 1$}
+      \State $\Ck \gets \textsc{apriori-gen}(L_{k-1})$ \Comment{join + prune}
+      \ForAll{giao dịch $T \in D$}
+        \ForAll{ứng viên $c \in \Ck$ với $c \subseteq T$}
+          \State $c.\mathit{count} \gets c.\mathit{count} + 1$
+        \EndFor
+      \EndFor
+      \State $\Lk \gets \{\, c \in \Ck : c.\mathit{count} \ge \minsup \,\}$
+    \EndFor
+    \State \Return $\bigcup_k \Lk$
+  \end{algorithmic}
+\end{algorithm}
+
+Để đếm support, nhóm dùng cây tiền tố (trie) thay cho hash tree của~\cite{agrawal1994fast},
+theo cách của Borgelt~\cite{borgelt2003efficient}.
+\todo{giải thích apriori-gen, cấu trúc đếm (hash tree / trie)}
+
+\section{Ví dụ}
+\todo{chạy tay thuật toán trên CSDL ví dụ của~\cite{agrawal1994fast}, $\minsup = 2$}
