@@ -1,0 +1,309 @@
+\section{Cài đặt}
+
+\subsection{Tổ chức mã nguồn}
+\label{sec:impl-structure}
+
+Mã nguồn được chia thành các mô-đun nhỏ trong thư mục \texttt{src/}, mỗi mô-đun phụ trách một công việc, như trong bảng~\ref{tab:modules}. Các mô-đun gồm một cặp tệp \texttt{.hpp} (khai báo) và \texttt{.cpp} (cài đặt); riêng \texttt{timer} và \texttt{types} chỉ có tệp \texttt{.hpp}, còn \texttt{main} chỉ có tệp \texttt{.cpp}. Toàn bộ mã nằm trong không gian tên \texttt{apriori}.
+\addtocounter{table}{-1}
+\begin{table}[H]
+\centering
+\caption{Các mô-đun trong thư mục \texttt{src/}.}
+\label{tab:modules}
+\begin{tabular}{|l|p{10cm}|}
+\hline
+\textbf{Mô-đun} & \textbf{Vai trò} \\
+\hline
+\texttt{types} & Các kiểu dùng chung: \texttt{item\_t} (mã item, số nguyên 32 bit không dấu), \texttt{count\_t} (bộ đếm support, 32 bit không dấu) và \texttt{ItemsetTable} (bảng các itemset cùng kích thước, lưu liên tục). \\
+\hline
+\texttt{dataset} & Hàm \texttt{load\_fimi} đọc tệp giao dịch định dạng FIMI, hàm \texttt{make\_dataset} tạo dữ liệu từ bộ nhớ (dùng trong kiểm thử); cả hai trả về \texttt{RawDataset} chứa cơ sở dữ liệu giao dịch dạng CSR và mã item lớn nhất. \\
+\hline
+\texttt{candidate\_gen} & Hàm \texttt{apriori\_gen}: sinh tập ứng viên $C_k$ từ $L_{k-1}$ bằng hai bước nối (join) và cắt tỉa (prune), có bản tuần tự và bản song song. \\
+\hline
+\texttt{trie} & Lớp \texttt{CandidateTrie}: trie phẳng theo từng mức chứa các ứng viên, và thao tác đếm tìm mọi ứng viên nằm trong một giao dịch. \\
+\hline
+\texttt{counting} & Hàm \texttt{count\_support} với bốn chiến lược đếm: \texttt{seq} (tuần tự), \texttt{atomic}, \texttt{cd} (Count Distribution) và \texttt{dd} (Data Distribution). \\
+\hline
+\texttt{apriori} & Hàm \texttt{mine}: tiền xử lý, rồi vòng lặp chính qua các pass (sinh ứng viên, xây trie, đếm support, lọc theo ngưỡng); trả về \texttt{MiningResult} gồm các tập $L_k$ cùng thống kê thời gian từng pass. \\
+\hline
+\texttt{timer} & Hàm \texttt{wall\_time()} đo thời gian thực (giây) bằng \texttt{std::chrono::steady\_clock}. \\
+\hline
+\texttt{main} & Giao diện dòng lệnh: đọc tham số, gọi \texttt{load\_fimi} và \texttt{mine}, in thống kê và các tập thường xuyên. \\
+\hline
+\end{tabular}
+\end{table}
+
+
+Chiến lược đếm được chọn bằng một giá trị kiểu liệt kê \texttt{Strategy}, chuyển từ tên (\texttt{seq}, \texttt{cd}, \texttt{dd}, \texttt{atomic}) bởi hàm \texttt{parse\_strategy}. Việc tách riêng \texttt{counting} khỏi \texttt{apriori} cho phép đổi chiến lược đếm mà không phải sửa vòng lặp chính, nhờ đó các chiến lược được so sánh công bằng trên cùng một khung chương trình. Thư mục \texttt{tests/} chứa tệp \texttt{test\_apriori.cpp} dùng để kiểm thử (mục~\ref{sec:impl-test}).
+
+%--------------------------------------------------------------------
+\subsection{Biểu diễn dữ liệu}
+\label{sec:impl-data}
+
+\subsubsection{Giao dịch dạng CSR}
+
+Cơ sở dữ liệu giao dịch được lưu theo định dạng CSR (\emph{compressed sparse row}) gồm hai mảng liên tục: mảng \texttt{items} nối liên tiếp các item của mọi giao dịch, và mảng \texttt{offsets} gồm $n+1$ phần tử, trong đó giao dịch thứ $t$ nằm ở đoạn \texttt{items[offsets[t]} $\ldots$ \texttt{offsets[t+1])}. Các hàm \texttt{db.begin(t)}, \texttt{db.length(t)} và \texttt{db.size()} trả về con trỏ đầu, độ dài của giao dịch $t$ và số giao dịch. So với cách lưu mỗi giao dịch trong một \texttt{vector} riêng, CSR có ba ưu điểm: dữ liệu nằm liên tục trong bộ nhớ nên quét tuần tự thân thiện với cache; không phải cấp phát bộ nhớ riêng cho từng giao dịch; và dữ liệu chỉ đọc sau khi nạp xong nên nhiều luồng có thể truy cập đồng thời mà không cần khoá.
+
+\subsubsection{Đọc tệp FIMI}
+
+Hàm \texttt{load\_fimi} đọc toàn bộ tệp vào bộ nhớ bằng \texttt{fread} với bộ đệm 64 KiB, rồi phân tích một lượt bằng con trỏ, không dùng luồng \texttt{iostream}. Mỗi dòng là một giao dịch gồm các số nguyên cách nhau bởi dấu cách hoặc tab. Bộ đọc chấp nhận dòng kết thúc kiểu CRLF, bỏ qua các dòng trống và xử lý được dòng cuối không có ký tự xuống dòng. Ngay khi một dòng kết thúc, các item của giao dịch đó được \emph{sắp xếp và khử trùng lặp} (\texttt{std::sort} rồi \texttt{std::unique}), nên mọi giao dịch trong cơ sở dữ liệu đều có các item tăng dần và không lặp, đúng điều kiện mà phép merge ở mục~\ref{sec:impl-trie} cần. Khi gặp ký tự không phải chữ số hoặc mã item vượt quá giới hạn 32 bit, hàm báo lỗi kèm số dòng. Bộ đọc chạy tuần tự; thời gian đọc tệp được đo riêng và không tính vào thời gian khai phá (mục~\ref{sec:impl-cli}).
+
+\subsubsection{Mã hoá lại item}
+
+Trước khi khai phá, bước tiền xử lý của \texttt{mine} (được đo riêng, trường \texttt{time\_preprocess}) mã hoá lại các item thành mã dày đặc $0, 1, \ldots, N-1$, theo thứ tự support \emph{tăng dần}; bảng \texttt{label} lưu mã gốc của từng mã mới để ánh xạ ngược khi in kết quả. Kiểu \texttt{item\_t} vì vậy có thể mang mã gốc trong tệp hoặc mã đã mã hoá lại. Việc này có hai tác dụng rõ ràng. Thứ nhất, nó tạo ra một thứ tự toàn phần thống nhất giữa giao dịch, ứng viên và các tập thường xuyên, là điều kiện để bước nối theo tiền tố, phép so sánh từ điển và phép merge hoạt động đúng. Thứ hai, mã dày đặc cho phép trie dùng một bảng tra cứu kích thước $N$ để đi thẳng từ một item tới nút gốc tương ứng mà không cần tìm kiếm (mục~\ref{sec:impl-trie}).
+
+\subsubsection{Bảng itemset}
+
+Các tập thường xuyên $L_k$ và tập ứng viên $C_k$ đều được lưu trong cấu trúc \texttt{ItemsetTable}: một mảng phẳng \texttt{items} chứa các itemset $k$ phần tử nối liền nhau (itemset thứ $i$ nằm ở đoạn $[ik,\ ik+k)$), kèm trường $k$ và mảng \texttt{support} (chỉ có giá trị sau khi đếm). Trong mỗi itemset các item được sắp tăng dần, và các itemset được sắp theo thứ tự từ điển; cả bước sinh ứng viên lẫn trie đều dựa vào quy ước này. Cách lưu phẳng tránh cấp phát nhỏ lẻ và cho phép sao chép, nối các đoạn bằng \texttt{std::copy}.
+
+%--------------------------------------------------------------------
+\subsection{Trie phẳng theo từng mức}
+\label{sec:impl-trie}
+
+Trie đóng vai trò giống cây băm (\emph{hash tree}) trong paper Apriori~\cite{agrawal1994fast}\cite{fimi} thay vì so từng ứng viên với từng giao dịch, mỗi giao dịch đi xuống cây và chỉ chạm tới những ứng viên mà nó thực sự chứa.
+
+\subsubsection{Cấu trúc}
+
+Tập ứng viên $C_k$ ($k \ge 2$) được lưu trong lớp \texttt{CandidateTrie}. Thay vì dùng nút cấp phát rời rạc với con trỏ, trie được lưu \emph{phẳng theo từng mức} $d = 0, \ldots, k-1$ dưới dạng các mảng song song:
+\begin{itemize}
+    \item \texttt{item\_[d]}: mã item của các nút ở mức $d$;
+    \item \texttt{child\_[d]} (với $d < k-1$): mảng độ lệch, các nút con của nút $j$ ở mức $d$ là các nút ở mức $d+1$ có chỉ số trong đoạn $[\texttt{child\_[d][j]},\ \texttt{child\_[d][j+1]})$, nên các nút con của một nút nằm liền nhau và được sắp theo item;
+    \item \texttt{root\_of\_item\_}: bảng tra cứu kích thước bằng số item, cho biết nút gốc ứng với một item (hoặc giá trị giữ chỗ \texttt{kNone} nếu không có);
+    \item \texttt{root\_leaf\_begin\_}: với mỗi nút gốc $r$, chỉ số của ứng viên đầu tiên nằm dưới nó, kèm một phần tử cuối bằng tổng số ứng viên $m$.
+\end{itemize}
+Mức $k-1$ là các lá, mỗi ứng viên có đúng một lá, và chỉ số của lá chính là chỉ số của ứng viên và của bộ đếm tương ứng. Vì $C_k$ được sắp theo thứ tự từ điển, các ứng viên nằm dưới cùng một nút tạo thành một khối liên tục; do đó khối ứng viên dưới gốc $r$ là $[\texttt{leaf\_begin}(r),\ \texttt{leaf\_begin}(r+1))$. Tính chất này được chiến lược Data Distribution tận dụng để chia việc (mục~\ref{sec:impl-count}).
+
+\subsubsection{Xây dựng}
+
+Hàm \texttt{build} duyệt lần lượt từng mức $d$. Ứng viên $i$ mở một nút mới ở mức $d$ khi nó khác ứng viên $i-1$ ở một trong $d+1$ item đầu tiên; với mỗi nút, chương trình ghi lại chỉ số của ứng viên đầu tiên nằm dưới nó. Sau đó mảng \texttt{child\_} được tính bằng một lượt merge hai danh sách đã sắp của hai mức liên tiếp. Chi phí là $O(km)$ và bước này chạy tuần tự (không dùng OpenMP). Hàm báo lỗi nếu $k < 2$ hoặc nếu số ứng viên không nhỏ hơn giá trị giữ chỗ \texttt{kNone}, vì chỉ số nút được lưu bằng số nguyên 32 bit.
+
+\subsubsection{Duyệt bằng merge và galloping search}
+
+Để đếm support, với mỗi giao dịch $T$ ta phải tìm mọi ứng viên là tập con của $T$. Hàm \texttt{trie.count(t, len, root\_lo, root\_hi, inc)} làm việc này: \texttt{t} và \texttt{len} là giao dịch (đã sắp tăng dần), $[\texttt{root\_lo}, \texttt{root\_hi})$ là đoạn các \emph{nút gốc} cần xét, và \texttt{inc} là hàm được gọi với chỉ số của mỗi ứng viên tìm thấy. Các chiến lược đếm toàn bộ cây truyền vào đoạn $[0, \texttt{num\_roots})$, còn Data Distribution chỉ truyền một đoạn con (mục~\ref{sec:impl-count}). Việc duyệt gồm hai phần:
+\begin{itemize}
+    \item \textbf{Mức gốc:} với mỗi item $t[i]$ của giao dịch, nút gốc tương ứng được tra thẳng trong bảng \texttt{root\_of\_item\_} với chi phí $O(1)$. Nếu item không là gốc nào (\texttt{kNone}) hoặc gốc nằm ngoài đoạn $[\texttt{root\_lo}, \texttt{root\_hi})$ thì bỏ qua. Item đầu tiên chỉ cần xét tới vị trí $\texttt{len}-k$, để còn đủ chỗ cho $k-1$ item sau.
+    \item \textbf{Các mức sâu hơn:} hàm \texttt{descend} \emph{merge} phần còn lại của giao dịch với đoạn các nút con: hai con trỏ cùng tiến, khi hai item bằng nhau thì xuống mức tiếp theo, và khi tới mức lá thì gọi \texttt{inc}. Phần còn lại của giao dịch cũng được cắt bớt khi không đủ item để hoàn thành một ứng viên.
+\end{itemize}
+
+\begin{lstlisting}
+count(t, len, lo, hi, inc):
+    if len < k: return
+    for i = 0 .. len - k:               // leave room for k-1 more items
+        r = root_of_item[t[i]]
+        if r < lo or r >= hi: continue  // also skips kNone
+        descend(1, children(0, r), t, i + 1, inc)
+
+descend(d, [cb, ce), t, pos, inc):      // merge t[pos..stop) with children
+    stop = len - (k - d) + 1            // too few items left beyond this point
+    i = pos; c = cb
+    while i < stop and c < ce:
+        if   t[i] < item[d][c]: i = gallop(t, i + 1, stop, item[d][c])
+        elif t[i] > item[d][c]: c = gallop(item[d], c + 1, ce, t[i])
+        else:
+            if d + 1 == k: inc(c)       // leaf: c is the candidate index
+            else: descend(d + 1, children(d, c), t, i + 1, inc)
+            i++; c++
+\end{lstlisting}
+
+Khi một dãy dài hơn dãy kia rất nhiều (ví dụ giao dịch dài nhưng chỉ có ít nút con), merge thông thường phải đi qua từng phần tử một. Để tránh lãng phí, hàm \texttt{gallop} thực hiện \emph{galloping search} (tìm kiếm theo bước nhân đôi): thử các bước nhảy $1, 2, 4, \ldots$ cho tới khi vượt quá giá trị cần tìm, rồi tìm nhị phân (\texttt{std::lower\_bound}) trong khoảng vừa xác định. Hàm trả về chỉ số đầu tiên có giá trị không nhỏ hơn giá trị cần tìm, với chi phí $O(\log d)$ khi bỏ qua $d$ phần tử, thay vì $O(d)$. Cách này hiệu quả khi đáp án thường nằm gần.
+
+Tham số \texttt{inc} là một lambda do nơi gọi cung cấp, và hàm \texttt{count} nhận nó như một tham số kiểu mẫu (template). Nhờ đó cùng một hàm duyệt được dùng cho mọi chiến lược mà không mất chi phí gọi hàm gián tiếp: bản tuần tự truyền lambda tăng mảng đếm chung, Count Distribution truyền lambda tăng mảng đếm riêng của luồng, bản \texttt{atomic} truyền lambda tăng bằng thao tác nguyên tử (mục~\ref{sec:impl-count}).
+
+%--------------------------------------------------------------------
+\subsection{Sinh ứng viên}
+\label{sec:impl-gen}
+
+Từ $L_{k-1}$ (đã sắp theo thứ tự từ điển), hàm \texttt{apriori\_gen} sinh $C_k$ qua hai bước.
+
+\paragraph{Nối (join).} Hai tập thường xuyên có chung các item đầu (tất cả trừ item cuối) được nối thành một ứng viên $k$ item. Vì $L_{k-1}$ đã sắp, các tập có chung tiền tố nằm liền kề nhau thành từng khối. Hàm \texttt{block\_ends} tính, bằng một lượt duyệt ngược, chỉ số \texttt{end[i]} là điểm cuối của khối chứa $L_{k-1}[i]$; khi đó các bạn nối của $L_{k-1}[i]$ chính xác là các tập $L_{k-1}[i+1 \ldots \texttt{end[i]})$. Với mỗi cặp $(i, j)$, ứng viên được tạo bằng cách lấy $L_{k-1}[i]$ rồi thêm item cuối của $L_{k-1}[j]$. Việc duyệt $i$ tăng dần và $j$ tăng dần giúp các ứng viên được sinh ra \emph{đã đúng thứ tự từ điển}, không cần sắp xếp lại.
+
+\paragraph{Cắt tỉa (prune).} Ứng viên bị loại nếu có một tập con $(k-1)$ item không thuộc $L_{k-1}$, theo tính chất Apriori. Hai tập con khi bỏ item cuối hoặc item áp cuối chính là $L_{k-1}[i]$ và $L_{k-1}[j]$, vốn đã thuộc $L_{k-1}$, nên chỉ cần kiểm tra các tập con thu được khi bỏ item ở vị trí $0, 1, \ldots, k-3$. Mỗi kiểm tra là một tìm kiếm nhị phân theo thứ tự từ điển trên bảng $L_{k-1}$ (hàm \texttt{contains}), tốn $O(k \log |L_{k-1}|)$.
+
+\paragraph{Song song hoá.} Khối lượng công việc của mỗi tập cha $L_{k-1}[i]$ rất không đều, vì số bạn nối của nó phụ thuộc vị trí trong khối: ví dụ ở $k=2$, item đầu tiên có $|L_1|-1$ bạn nối còn item cuối cùng không có bạn nối nào. Chia tĩnh cho các luồng sẽ khiến một số luồng nhận nhiều việc hơn hẳn. Vì vậy các tập cha được chia thành các \emph{chunk} nhỏ, mỗi chunk gồm 16 tập cha liên tiếp, và các chunk được giao động cho các luồng bằng \texttt{schedule(dynamic, 1)}. Mỗi chunk ghi ứng viên vào một bộ đệm riêng; sau đó các bộ đệm được nối lại \emph{theo thứ tự chunk} để $C_k$ vẫn có thứ tự từ điển và kết quả không phụ thuộc số luồng, giống hệt bản tuần tự. Phép nối này cũng chạy song song: các độ lệch (offset) được tính bằng tổng tiền tố tuần tự trên số phần tử của từng chunk, rồi một vòng \texttt{parallel for} sao chép mỗi chunk vào đúng vị trí của nó.
+
+\begin{lstlisting}
+const std::size_t chunk = 16;                  // so tap cha moi chunk
+#pragma omp parallel num_threads(threads)
+{
+    std::vector<item_t> cand(k), sub(k - 1), local;
+    #pragma omp for schedule(dynamic, 1)
+    for (c = 0; c < num_chunks; ++c) {
+        local.clear();
+        for (i in chunk c) extend(prev, i, end[i], local, cand, sub);
+        parts[c].assign(local.begin(), local.end());   // moi chunk ghi mot lan
+    }
+}
+// tong tien to -> offset[c], roi noi theo thu tu chunk
+#pragma omp parallel for num_threads(threads) schedule(dynamic, 16)
+for (c = 0; c < num_chunks; ++c)
+    std::copy(parts[c].begin(), parts[c].end(), next.items.begin() + offset[c]);
+\end{lstlisting}
+
+Khi số luồng là 1 (hoặc $|L_{k-1}| < 2$), hàm đi theo nhánh tuần tự và không dùng OpenMP.
+
+%--------------------------------------------------------------------
+\subsection{Đếm support song song}
+\label{sec:impl-count}
+
+Đếm support là bước tốn nhiều thời gian nhất của Apriori, nên đây là phần được song song hoá kỹ nhất. Hàm \texttt{count\_support(trie, db, strategy, threads)} chọn một trong bốn chiến lược; chiến lược \texttt{seq} là bản tuần tự dùng làm baseline, các chiến lược còn lại lấy ý tưởng từ Count Distribution và Data Distribution trong~\cite{agrawal1996parallel} và một bản dùng \texttt{atomic} làm mốc so sánh. Biến vòng lặp song song có kiểu \texttt{index\_t} là số nguyên 64 bit \emph{có dấu}, vì một số phiên bản OpenMP chỉ chấp nhận biến vòng lặp có dấu.
+
+\subsubsection{Count Distribution}
+
+Trong chiến lược này, các giao dịch được chia cho các luồng, còn tập ứng viên (trie) được dùng chung ở chế độ chỉ đọc. Mỗi luồng đếm vào một mảng riêng, sau đó các mảng được cộng gộp song song. Đoạn mã dưới đây trích từ tệp \texttt{src/counting.cpp} (đã lược bớt các phép ép kiểu).
+
+\begin{lstlisting}
+#pragma omp parallel num_threads(threads)
+{
+    // moi luong tu cap phat mang dem cua minh (first-touch)
+    auto& mine = local[omp_get_thread_num()];
+    mine.assign(m, 0);
+    #pragma omp for schedule(runtime)
+    for (index_t t = 0; t < n; ++t)
+        trie.count(db.begin(t), db.length(t), 0, roots, inc);
+    // rao chan ngam đinh: moi mang rieng da dem xong
+    #pragma omp for schedule(static)
+    for (index_t c = 0; c < m; ++c) {
+        count_t sum = 0;
+        for (int p = 0; p < team; ++p) sum += local[p][c];
+        counts[c] = sum;
+    }
+}
+\end{lstlisting}
+
+Hoạt động của đoạn mã gồm hai giai đoạn trong \emph{cùng một vùng song song}:
+\begin{enumerate}
+    \item \textbf{Giai đoạn đếm.} Mỗi luồng tạo mảng \texttt{mine} gồm $m$ bộ đếm ($m$ là số ứng viên), rồi tham gia vòng \texttt{omp for} duyệt các giao dịch. Mỗi lần tìm được một ứng viên trong giao dịch, lambda \texttt{inc} tăng phần tử tương ứng trong \texttt{mine} (qua một con trỏ thô tới dữ liệu của mảng). Vì mỗi luồng chỉ ghi vào mảng của chính nó nên không có tranh chấp dữ liệu và không cần khoá hay thao tác nguyên tử.
+    \item \textbf{Giai đoạn cộng gộp (reduction).} Cuối vòng \texttt{omp for} thứ nhất có rào chắn ngầm định, bảo đảm mọi mảng riêng đã hoàn tất. Vòng \texttt{omp for} thứ hai chia $m$ ứng viên cho các luồng; mỗi luồng cộng \texttt{team} mảng riêng cho các chỉ số của mình ($\texttt{team}$ lấy từ \texttt{omp\_get\_num\_threads()}) và ghi kết quả vào \texttt{counts[c]}. Vì mỗi chỉ số $c$ thuộc đúng một luồng nên bước cộng gộp cũng không có tranh chấp, và chi phí mỗi luồng là $O(m)$ thay vì $O(m \cdot \texttt{team})$.
+\end{enumerate}
+Cách làm này tránh tạo và huỷ nhóm luồng hai lần. Cái giá phải trả là bộ nhớ: các mảng riêng chiếm khoảng $4 \cdot \texttt{team} \cdot m$ byte ($\texttt{count\_t}$ là số nguyên 32 bit), tăng tuyến tính theo số luồng. Đây là điểm yếu đã được nêu trong paper gốc của Count Distribution khi tập ứng viên rất lớn.
+
+\subsubsection{Data Distribution}
+
+Ngược với Count Distribution, ở chiến lược này việc chia nhằm vào \emph{tập ứng viên}: mỗi phần việc chỉ đếm một phần các ứng viên nhưng phải quét \emph{toàn bộ} cơ sở dữ liệu. Trong cài đặt bộ nhớ chung, trie không bị tách ra thành nhiều bản; tất cả các luồng cùng đọc \emph{một} trie, và mỗi phần việc chỉ đếm các nút gốc trong một đoạn $[\texttt{lo}, \texttt{hi})$ nhờ hai tham số cuối của \texttt{trie.count}. Đoạn gốc được chọn sao cho các ứng viên dưới nó tạo thành một khối liên tục (mục~\ref{sec:impl-trie}), nên các phần việc khác nhau ghi vào những đoạn \emph{rời nhau} của mảng \texttt{counts} và không cần \texttt{atomic}.
+
+Các nút gốc được chia thành khoảng $\min(\texttt{num\_roots},\ 8p)$ phần ($p$ là số luồng) sao cho mỗi phần chứa số ứng viên xấp xỉ nhau, dựa vào \texttt{leaf\_begin}. Số phần việc nhiều hơn số luồng và được giao động (\texttt{schedule(dynamic, 1)}) để làm mượt phần mất cân bằng còn lại, vì một số cây con gốc được nhiều giao dịch ghé qua hơn hẳn các cây con khác.
+
+\begin{lstlisting}
+// chia cac nut goc thanh cac phan co so ung vien xap xi nhau
+const std::size_t parts = std::min(roots, threads * 8);
+std::vector<std::uint32_t> bound{0};
+for (std::size_t r = 0; r < roots && bound.size() < parts; ++r) {
+    const double target = double(m) * bound.size() / parts;
+    if (trie.leaf_begin(r + 1) >= target) bound.push_back(r + 1);
+}
+if (bound.back() != roots) bound.push_back(roots);
+
+#pragma omp parallel for num_threads(threads) schedule(dynamic, 1)
+for (index_t p = 0; p < num_parts; ++p) {
+    // cac phan khac nhau ghi vao cac doan roi nhau cua counts: khong co race
+    auto inc = [shared](std::uint32_t c) { ++shared[c]; };
+    for (std::size_t t = 0; t < db.size(); ++t)
+        trie.count(db.begin(t), db.length(t), bound[p], bound[p + 1], inc);
+}
+\end{lstlisting}
+
+Trong mô hình phân tán, chiến lược này tốn kém vì phải gửi dữ liệu giữa các máy. Trên bộ nhớ chung, chi phí giao tiếp biến mất vì mọi luồng đọc trực tiếp cùng một cơ sở dữ liệu, nhưng phải trả giá khác: mỗi phần việc quét cả cơ sở dữ liệu, nên tổng cộng cơ sở dữ liệu bị quét tới $8p$ lần thay vì một lần như Count Distribution; ngoài ra, ở mức gốc mỗi phần việc vẫn phải đi qua mọi item của mọi giao dịch để tra bảng \texttt{root\_of\_item\_}, dù chỉ xuống sâu ở các gốc thuộc phần của mình. Điều này làm tăng áp lực lên cache và băng thông bộ nhớ. Đổi lại, chiến lược này không cần mảng đếm riêng nên không tốn thêm bộ nhớ theo số luồng, và không cần bước cộng gộp. Hai bên được cân nhắc lại bằng thực nghiệm (mục~\ref{sec:thucnghiem}).
+
+\subsubsection{Bản dùng \texttt{atomic}}
+
+Bản đơn giản nhất: các luồng chia giao dịch như Count Distribution nhưng cùng tăng một mảng bộ đếm chung. Để tránh race condition, lambda \texttt{inc} dùng chỉ thị \texttt{atomic update}:
+
+\begin{lstlisting}
+auto inc = [shared](std::uint32_t c) {
+    #pragma omp atomic update
+    ++shared[c];
+};
+#pragma omp parallel for num_threads(threads) schedule(runtime)
+for (index_t t = 0; t < n; ++t)
+    trie.count(db.begin(t), db.length(t), 0, roots, inc);
+\end{lstlisting}
+
+Bản này không tốn thêm bộ nhớ và không cần giai đoạn cộng gộp, nhưng khi nhiều luồng cùng cập nhật các bộ đếm gần nhau, đường cache bị chuyển qua lại giữa các nhân, làm giảm hiệu năng. Vì vậy nó được dùng làm mốc để đánh giá lợi ích của việc dùng mảng đếm riêng.
+
+\subsubsection{Các chỉ thị OpenMP đã dùng}
+
+Bảng~\ref{tab:omp} tóm tắt các chỉ thị, mệnh đề và hàm OpenMP được sử dụng cùng lý do chọn.
+
+\begin{table}[H]
+\centering
+\caption{Các chỉ thị, mệnh đề và hàm OpenMP trong chương trình.}
+\label{tab:omp}
+\small
+\renewcommand{\arraystretch}{1.25}
+\setlength{\tabcolsep}{6pt}
+\begin{tabularx}{\textwidth}{|>{\raggedright\arraybackslash}p{3.8cm}|>{\raggedright\arraybackslash}X|}
+\hline
+\textbf{Chỉ thị / mệnh đề} & \textbf{Mục đích và lý do chọn} \\
+\hline
+\texttt{parallel} + \texttt{for} & Tạo nhóm luồng một lần cho cả giai đoạn đếm và cộng gộp của Count Distribution, và nhóm luồng của sinh ứng viên, tránh chi phí tạo nhóm lặp lại. Các vòng còn lại dùng dạng gộp \texttt{parallel for}. \\
+\hline
+\texttt{schedule(runtime)} & Dùng cho vòng đếm trên giao dịch (Count Distribution và \texttt{atomic}): kiểu chia việc được chọn lúc chạy, bằng tham số \texttt{--schedule} hoặc biến môi trường \texttt{OMP\_SCHEDULE} (mặc định \texttt{dynamic,64}), để so sánh \texttt{static}, \texttt{dynamic}, \texttt{guided} mà không cần biên dịch lại. \\
+\hline
+\texttt{schedule(dynamic, 1)} & Dùng khi sinh ứng viên (mỗi chunk 16 tập cha) và khi chia các phần việc của Data Distribution, vì khối lượng công việc giữa các phần không đều. \\
+\hline
+\texttt{schedule(dynamic, 16)} & Dùng khi sao chép các bộ đệm của từng chunk vào mảng kết quả: mỗi lần nhận 16 chunk để giảm chi phí điều phối cho công việc nhỏ. \\
+\hline
+\texttt{schedule(static)} & Dùng cho giai đoạn cộng gộp, nơi mỗi phần tử có chi phí như nhau, và mỗi luồng nhận một đoạn liên tục. \\
+\hline
+\texttt{atomic update} & Bảo vệ việc tăng bộ đếm chung trong bản dùng \texttt{atomic}. \\
+\hline
+\texttt{num\_threads} & Đặt số luồng từ tham số \texttt{-t}, để chạy thực nghiệm với $p = 1, 2, 4, \ldots$ \\
+\hline
+\texttt{omp\_get\_thread\_num},\newline \texttt{omp\_get\_num\_threads} & Xác định mảng đếm riêng của luồng, và số luồng thực sự trong nhóm khi cộng gộp. \\
+\hline
+\texttt{omp\_set\_dynamic(0)} & Tắt việc tự điều chỉnh số luồng, để chương trình luôn dùng đúng số luồng được yêu cầu. \\
+\hline
+\texttt{omp\_set\_schedule},\newline \texttt{omp\_get\_schedule},\newline \texttt{omp\_get\_max\_threads} & Đặt và đọc kiểu \texttt{schedule(runtime)}, và lấy số luồng tối đa làm giá trị mặc định của \texttt{-t}. \\
+\hline
+\end{tabularx}
+\end{table}
+
+%--------------------------------------------------------------------
+\subsection{Giao diện dòng lệnh và đo thời gian}
+\label{sec:impl-cli}
+
+Chương trình \texttt{apriori} (tệp \texttt{main.cpp}) nhận các tham số sau:
+\begin{itemize}
+    \item \texttt{-i FILE}: tệp giao dịch định dạng FIMI;
+    \item \texttt{-s X} hoặc \texttt{-c N}: ngưỡng min support, hoặc dưới dạng tỉ lệ $0 < X \le 1$ trên tổng số giao dịch, hoặc dưới dạng số giao dịch tuyệt đối;
+    \item \texttt{-a NAME}: chiến lược \texttt{seq}, \texttt{cd}, \texttt{dd} hoặc \texttt{atomic} (mặc định \texttt{cd}); với \texttt{seq} số luồng luôn được đặt bằng 1;
+    \item \texttt{-t N}: số luồng OpenMP (mặc định là số luồng tối đa của máy);
+    \item \texttt{-{}-schedule S}: kiểu \texttt{static}, \texttt{dynamic} hoặc \texttt{guided}, có thể kèm kích thước chunk (\texttt{S,CHUNK}), áp dụng cho các vòng lặp trên giao dịch của \texttt{cd} và \texttt{atomic}; mặc định là giá trị của \texttt{OMP\_SCHEDULE} nếu đã đặt, nếu không thì \texttt{dynamic,64};
+    \item \texttt{-k K}: dừng sau khi đã tìm các itemset kích thước $K$;
+    \item \texttt{-o FILE}: ghi các tập thường xuyên ra tệp, mỗi dòng gồm các item gốc theo thứ tự tăng dần rồi support trong ngoặc;
+    \item \texttt{-{}-json}: in thống kê dưới dạng một đối tượng JSON, thuận tiện cho script chạy thực nghiệm hàng loạt.
+\end{itemize}
+Ví dụ, lệnh dưới đây khai phá tập dữ liệu \texttt{chess} với ngưỡng 80\%, dùng Count Distribution trên 8 luồng:
+
+\begin{lstlisting}
+apriori -i data/raw/chess.dat -s 0.8 -a cd -t 8 -o chess_80.txt
+\end{lstlisting}
+
+Hàm \texttt{mine} trả về \texttt{MiningResult}, gồm các tập thường xuyên theo từng mức, ngưỡng tuyệt đối đã quy đổi, và thống kê từng pass: số ứng viên $|C_k|$, số tập thường xuyên $|L_k|$, thời gian sinh ứng viên (\texttt{time\_gen}) và thời gian đếm support (\texttt{time\_count}). Số liệu này được in dưới dạng bảng hoặc JSON, cùng ba mốc thời gian: đọc tệp, tiền xử lý và tổng thời gian khai phá. Thống kê theo từng pass chính là dữ liệu để thực hiện bước profiling (xác định pass và giai đoạn tốn nhiều thời gian nhất) mà không cần công cụ ngoài. Khi ngưỡng được cho dưới dạng tỉ lệ, việc quy đổi sang số giao dịch được kiểm thử riêng để tránh sai số số thực (mục~\ref{sec:impl-test}).
+
+%--------------------------------------------------------------------
+\subsection{Các vấn đề hiệu năng}
+\label{sec:impl-perf}
+
+\paragraph{False sharing.} Khi hai luồng ghi vào hai biến khác nhau nhưng nằm trên cùng một đường cache, phần cứng buộc đường cache đó phải chuyển qua lại giữa các nhân, làm chậm chương trình dù không có tranh chấp dữ liệu thật sự. Chương trình hạn chế hiện tượng này ở ba nơi. Thứ nhất, trong Count Distribution mỗi luồng có mảng đếm riêng được cấp phát độc lập, nên các mảng của các luồng khác nhau không chung đường cache; ở giai đoạn cộng gộp, tổng được tích luỹ vào biến cục bộ \texttt{sum} và mỗi \texttt{counts[c]} chỉ được ghi một lần, với \texttt{schedule(static)} nên mỗi luồng ghi vào một đoạn liên tục. Thứ hai, khi sinh ứng viên, các tiêu đề của \texttt{vector} trong mảng \texttt{parts} nằm sát nhau trong bộ nhớ; nếu mỗi luồng thêm phần tử từng cái một vào \texttt{parts[c]} thì các tiêu đề này bị ghi liên tục và gây false sharing. Do đó mỗi chunk xây ứng viên trong bộ đệm cục bộ \texttt{local} của luồng rồi ghi vào \texttt{parts[c]} \emph{đúng một lần} bằng \texttt{assign}. Thứ ba, trong Data Distribution, các phần việc ghi vào những đoạn rời nhau của \texttt{counts}, nên đường cache chỉ có thể bị dùng chung ở ranh giới giữa hai đoạn.
+
+\paragraph{Cân bằng tải.} Công việc không đều xuất hiện ở ba nơi: sinh ứng viên (số bạn nối mỗi tập cha khác nhau), Data Distribution (một số cây con gốc được nhiều giao dịch ghé qua hơn) và đếm trên giao dịch (độ dài giao dịch khác nhau). Cách xử lý tương ứng là chia thành chunk nhỏ giao động, chia thành $8p$ phần việc giao động, và để kiểu \texttt{schedule} của vòng đếm có thể thay đổi lúc chạy qua \texttt{schedule(runtime)} (mặc định \texttt{dynamic,64}).
+
+\paragraph{First-touch.} Trên hệ thống có nhiều nút bộ nhớ (NUMA), trang bộ nhớ thường được đặt gần nhân đầu tiên ghi vào nó. Vì vậy mỗi luồng tự cấp phát và khởi tạo mảng đếm của mình \emph{bên trong} vùng song song (lệnh \texttt{mine.assign(m, 0)}), để mảng nằm gần nhân sẽ dùng nó. Trên máy một nút bộ nhớ, thao tác này không có hại nhưng cũng ít tác dụng.
+
+\paragraph{Độ phân giải của đồng hồ.} Khi biên dịch bằng MinGW-w64 (MSYS2), đồng hồ \texttt{omp\_get\_wtime} chỉ có độ phân giải 1 ms (\texttt{omp\_get\_wtick() == 0.001}), quá thô so với thời gian của các pass ngắn trong Apriori. Vì vậy mọi phép đo dùng hàm \texttt{wall\_time()} dựa trên \texttt{std::chrono::steady\_clock}, có độ phân giải 100 ns trên môi trường này và đơn điệu trên mọi nền tảng. Thời gian đọc tệp, tiền xử lý và khai phá được đo riêng, nên thời gian khai phá không bị lẫn thời gian đọc tệp. Số lần chạy lặp khi thực nghiệm được nêu ở mục~\ref{sec:thucnghiem}.
+
+%--------------------------------------------------------------------
+\subsection{Kiểm thử}
+\label{sec:impl-test}
+
+Tính đúng đắn là điều kiện tiên quyết để so sánh tốc độ, vì một bản song song nhanh nhưng cho kết quả sai thì vô nghĩa. Tệp \texttt{tests/test\_apriori.cpp} là một chương trình riêng (chạy với đối số tuỳ chọn là thư mục dữ liệu mẫu), gồm các nhóm kiểm thử sau:
+\begin{enumerate}
+    \item \textbf{So với brute force.} Đây là kiểm thử chính. Cơ sở dữ liệu ngẫu nhiên nhỏ được sinh từ vài mẫu itemset được cài sẵn cộng nhiễu, để các itemset dài cũng thường xuyên; mã item được chọn thưa (không phải $0 \ldots n-1$) và có giao dịch chứa item lặp, nhằm kiểm tra cả bước mã hoá lại và khử trùng lặp. Phương pháp brute force biểu diễn mỗi giao dịch bằng một mặt nạ bit và liệt kê mọi tập con khác rỗng của nó để đếm trực tiếp, nên chỉ dùng được trên dữ liệu nhỏ (tối đa 24 item), nhưng đủ đơn giản để tin cậy làm đáp án chuẩn. Thuật toán phải cho đúng tập thường xuyên và đúng support, với 25 cơ sở dữ liệu ngẫu nhiên, 5 ngưỡng min support khác nhau, cả bốn chiến lược và các số luồng 1, 2, 3, 8 (chiến lược \texttt{seq} chỉ chạy với 1 luồng), tổng cộng 1625 trường hợp. Kiểm thử cũng bảo đảm không itemset nào xuất hiện hai lần và mảng support có kích thước đúng.
+    \item \textbf{Giới hạn kích thước $k$.} Với tham số $k_{\max} = 1, 2, 3$, kết quả phải trùng với brute force đã cắt cùng giới hạn.
+    \item \textbf{Song song so với tuần tự trên dữ liệu lớn hơn.} Trên cơ sở dữ liệu 20\,000 giao dịch, 40 item và ngưỡng 1\%, cả bốn chiến lược với 2, 5 và 16 luồng phải cho kết quả giống hệt bản tuần tự. Kiểm thử này dùng số luồng không phải luỹ thừa của 2 và lớn hơn số nhân, nhằm bắt các lỗi chỉ lộ ra khi chia việc không đều hoặc khi có nhiều luồng hơn việc.
+    \item \textbf{Ví dụ trong paper Apriori.} Cơ sở dữ liệu 4 giao dịch của ví dụ ở mục 2.1.1 trong~\cite{agrawal1994fast}, với min support bằng 2, phải cho đúng 9 tập thường xuyên kèm support đã biết, với mọi chiến lược.
+    \item \textbf{Bộ đọc tệp.} Kiểm tra tệp có CRLF, dòng trống, dấu cách và tab lẫn lộn, item lặp, dòng cuối không có ký tự xuống dòng; đồng thời kiểm tra rằng ký tự không hợp lệ làm hàm đọc báo lỗi.
+    \item \textbf{Ngưỡng tương đối.} Với 100 giao dịch và ngưỡng 0,07, ngưỡng tuyệt đối phải là 7 chứ không phải 8, tránh lỗi làm tròn của số thực.
+\end{enumerate}
+Chương trình kiểm thử trả về mã lỗi khác 0 nếu có bất kỳ kiểm tra nào thất bại. Các kiểm thử được chạy lại sau mỗi thay đổi lớn của mã nguồn, để bảo đảm việc tối ưu hiệu năng không làm sai kết quả.
+

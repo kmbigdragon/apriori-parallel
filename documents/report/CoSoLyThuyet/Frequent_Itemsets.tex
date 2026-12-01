@@ -1,0 +1,35 @@
+\section{Cơ sở lý thuyết}
+
+\subsection{Bài toán Khai phá luật kết hợp}
+
+Bài toán khai phá luật kết hợp được Agrawal, Imieliński và Swami giới thiệu vào năm 1993 \cite{agrawal1993mining} nhằm phát hiện các mối liên hệ giữa các tập mặt hàng trong cơ sở dữ liệu giao dịch quy mô lớn, đặc biệt là dữ liệu bán lẻ.
+
+\subsubsection{Định nghĩa}
+
+\begin{itemize}
+    \item \textbf{Item (Mặt hàng):} Là một đối tượng đơn lẻ trong miền dữ liệu. Ký hiệu tập tất cả các mặt hàng phân biệt là $\mathcal{I} = \{i_1, i_2, \dots, i_m\}$.
+    \item \textbf{Itemset (Tập mặt hàng):} Là một tập con không rỗng $X \subseteq \mathcal{I}$. Một itemset chứa $k$ mặt hàng được gọi là $k$-itemset.
+    \item \textbf{Transaction (Giao dịch):} Mỗi giao dịch $T$ là một tập hợp các mặt hàng sao cho $T \subseteq \mathcal{I}$, và được gắn với một mã định danh duy nhất gọi là TID (Transaction Identifier). Tập hợp tất cả các giao dịch tạo thành cơ sở dữ liệu giao dịch $D = \{T_1, T_2, \dots, T_n\}$. Một giao dịch $T$ được gọi là chứa itemset $X$ nếu $X \subseteq T$.
+    \item \textbf{Association Rule (Luật kết hợp):} Là một biểu thức kéo theo có dạng $X \Rightarrow Y$, trong đó $X \subset \mathcal{I}$, $Y \subset \mathcal{I}$ và $X \cap Y = \emptyset$ (theo bài báo gốc năm 1993, vế phải $Y$ ban đầu được xét là một mặt hàng đơn lẻ $I_j \notin X$, sau đó được mở rộng tự nhiên thành một tập mặt hàng bất kỳ rời nhau với $X$).
+    \item \textbf{Support (Độ hỗ trợ): }Support của một itemset $X$, ký hiệu $\text{support}(X)$, là tỷ lệ phần trăm các giao dịch trong $D$ chứa $X$:$$\text{support}(X) = \frac{\vert{}\{T \in D \mid X \subseteq T\}\vert{}}{\vert{}D\vert{}}$$
+
+    Tương tự, support của luật kết hợp $X \Rightarrow Y$ chính là support của hợp hai tập mặt hàng đó:
+    $$\text{support}(X \Rightarrow Y) = \text{support}(X \cup Y)$$
+    \item \textbf{Confidence (Độ tin cậy): } Độ tin cậy của luật $X \Rightarrow Y$, ký hiệu $\text{confidence}(X \Rightarrow Y)$, là xác suất có điều kiện một giao dịch chứa $Y$ khi biết nó đã chứa $X$:
+    $$\text{confidence}(X \Rightarrow Y) = \frac{\text{support}(X \cup Y)}{\text{support}(X)}$$
+
+    \item \textbf{Minimum Support ($\text{min\_support}$): } Ngưỡng hỗ trợ tối thiểu do người dùng chỉ định. Một itemset $X$ được gọi là tập mặt hàng thường xuyên (frequent itemset, trong bài báo 1993 gọi là large itemset) nếu $\text{support}(X) \ge \text{min\_support}$.
+
+    \item \textbf{Minimum Confidence ($\text{min\_confidence}$): } Ngưỡng tin cậy tối thiểu do người dùng chỉ định. Một luật $X \Rightarrow Y$ được gọi là luật mạnh (strong association rule) nếu đồng thời thỏa mãn $\text{support}(X \Rightarrow Y) \ge \text{min\_support}$ và $\text{confidence}(X \Rightarrow Y) \ge \text{min\_confidence}$.
+\end{itemize}
+
+\subsubsection{Hai bước giải quyết bài toán}
+
+Theo phân rã của Agrawal et al. (1993) \cite{agrawal1993mining}, bài toán khai phá luật kết hợp được chia thành hai giai đoạn tách biệt:
+
+\begin{itemize}
+    \item \textbf{Bước 1 — Tìm tất cả các tập mặt hàng thường xuyên (Frequent Itemset Generation): }Tìm toàn bộ các itemset $X \subseteq \mathcal{I}$ có độ hỗ trợ lớn hơn hoặc bằng ngưỡng $\text{min\_support}$. Đây là bước tiêu tốn nhiều tài nguyên tính toán và băng thông I/O nhất vì không gian tìm kiếm lên tới $2^{\vert{}\mathcal{I}\vert{}} - 1$ tập con.
+
+    \item \textbf{Bước 2 — Sinh luật kết hợp từ các tập thường xuyên (Rule Generation): }Với mỗi tập mặt hàng thường xuyên $L$ thu được ở Bước 1, xét mọi tập con không rỗng $X \subset L$ để tạo luật ứng viên $X \Rightarrow (L \setminus X)$. Giữ lại những luật có $\text{confidence} = \frac{\text{support}(L)}{\text{support}(X)} \ge \text{min\_confidence}$. Bước này không cần quét lại cơ sở dữ liệu $D$ vì toàn bộ giá trị $\text{support}$ đã có sẵn từ Bước 1.
+\end{itemize}
+

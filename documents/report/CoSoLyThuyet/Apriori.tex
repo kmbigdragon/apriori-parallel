@@ -1,0 +1,91 @@
+\subsection{Thuật toán Apriori}
+
+Thuật toán Apriori tìm kiếm các tập mặt hàng thường xuyên theo chiến lược duyệt theo chiều rộng (breadth-first search) qua nhiều lượt quét cơ sở dữ liệu (multiple passes). Ở lượt quét thứ $k$, thuật toán sử dụng tập mặt hàng thường xuyên $L_{k-1}$ tìm được từ lượt trước để sinh tập ứng viên $C_k$, sau đó quét cơ sở dữ liệu $D$ để đếm độ hỗ trợ thực tế và lọc ra $L_k$.
+
+\subsubsection{Tính chất Apriori}
+
+Cơ sở lý thuyết giúp Apriori thu hẹp không gian tìm kiếm dựa trên tính chất phản đơn điệu (anti-monotone) của độ hỗ trợ (support):
+
+\begin{itemize}
+    \item \textbf{Phát biểu:} Mọi tập con không rỗng của một tập mặt hàng thường xuyên cũng phải là tập mặt hàng thường xuyên.
+    $$\forall X, Y \subseteq \mathcal{I}: \quad X \subseteq Y \implies \text{support}(X) \ge \text{support}(Y)$$
+
+    \item \textbf{Hệ quả đối ngẫu (nguyên lý cắt tỉa):} Nếu một itemset $X$ không thường xuyên ($\text{support}(X) < \text{min\_support}$), thì mọi tập cha $Y \supset X$ đều chắc chắn không thường xuyên và có thể loại bỏ ngay lập tức mà không cần quét cơ sở dữ liệu.
+\end{itemize}
+
+\subsubsection{Quy trình sinh tập ứng viên trong thuật toán Apriori (Join \& Prune)}
+
+Giả sử các mặt hàng trong mỗi itemset được sắp xếp theo thứ tự từ điển (lexicographic order). Hàm apriori-gen nhận đầu vào là $L_{k-1}$ và trả về tập ứng viên $C_k$ qua hai bước:
+
+\begin{itemize}
+    \item \textbf{Bước kết nối (Join Step): }Tự kết nối $L_{k-1}$ với chính nó ($L_{k-1} \bowtie L_{k-1}$). Hai tập $(k-1)$-itemset $p = \{p_1, p_2, \dots, p_{k-2}, p_{k-1}\}$ và $q = \{q_1, q_2, \dots, q_{k-2}, q_{k-1}\}$ được ghép thành một $k$-itemset ứng viên $c = \{p_1, \dots, p_{k-2}, p_{k-1}, q_{k-1}\}$ nếu và chỉ nếu chúng trùng nhau ở $k-2$ phần tử đầu và phần tử cuối thỏa mãn $p_{k-1} < q_{k-1}$ (đảm bảo không sinh trùng lặp và giữ nguyên thứ tự).
+    \item \textbf{Bước cắt tỉa (Prune Step):} Áp dụng tính chất Apriori để loại bỏ mọi ứng viên $c \in C_k$ có ít nhất một tập con $(k-1)$ phần tử $s \subset c$ mà $s \notin L_{k-1}$.
+\end{itemize}
+
+\subsubsection{Support Counting và cấu trúc Hash Tree}
+
+Sau khi có $C_k$, thuật toán quét từng giao dịch $t \in D$ để xác định các ứng viên $c \in C_k$ sao cho $c \subseteq t$ và tăng biến đếm $\text{c.count}$. Do số lượng ứng viên trong $C_k$ ở các lượt đầu (đặc biệt $C_2, C_3$) có thể rất lớn, việc so khớp tuyến tính từng $c \in C_k$ với từng giao dịch $t$ là bất khả thi.
+
+Agrawal và Srikant (1994) sử dụng cấu trúc Hash Tree (cây băm) để lưu trữ $C_k$ và tăng tốc tra cứu tập con (subset(C\_k, t)):
+
+\begin{itemize}
+    \item \textbf{Cấu trúc cây:} Mỗi nút trong (interior node) chứa một bảng băm trỏ tới các nút con; mỗi nút lá (leaf node) lưu một danh sách các ứng viên $c \in C_k$ (kèm biến đếm count) với dung lượng tối đa cho trước. Khi một nút lá vượt ngưỡng chứa, nó được tách thành một nút trong và phân phối lại các ứng viên theo hàm băm $h(\text{item})$.
+
+    \item \textbf{Cơ chế chèn và tra cứu:} Ở độ sâu $d$ (gốc có $d = 1$), đường đi được quyết định bằng cách băm phần tử thứ $d$ của itemset ứng viên. Khi duyệt một giao dịch $t = \{t_1, t_2, \dots, t_m\}$ (đã sắp xếp) từ gốc:
+
+    \begin{itemize}
+        \item Tại gốc ($d = 1$), băm lần lượt từng phần tử $t_i$ ($1 \le i \le m - k + 1$) để rẽ xuống các nhánh con tương ứng.
+        \item Tại một nút trong ở độ sâu $d$ đạt được thông qua việc băm phần tử $t_i$, tiếp tục băm từng phần tử đứng sau nó là $t_j$ ($j > i$) để đi xuống mức $d + 1$.
+        \item Khi chạm tới nút lá, chỉ cần đối chiếu giao dịch $t$ với số ít ứng viên nằm tại lá đó và cộng dồn count.
+    \end{itemize}
+\end{itemize}
+
+        \begin{figure}[H] % [h] nghĩa là here (cố gắng đặt ảnh ngay tại chỗ này)
+            \centering % Căn giữa ảnh
+            \includegraphics[width=0.8\textwidth]{images/CT Hash Tree.jpg} % Thay tên file ảnh của bạn vào đây
+            \caption{Cấu trúc Hash Tree cho tập ứng viên C\_3} % Dòng chữ bên dưới ảnh
+            \label{fig:ten_nhan} % Nhãn để trích dẫn chéo sau này
+        \end{figure}
+
+Trong hình minh họa cấu trúc Hash Tree trên, hàm băm $h(x) = x \bmod 3$ phân nhánh theo các nhóm khóa $\{1,4,7\}$, $\{2,5,8\}$ và $\{3,6,9\}$ tại từng mức độ sâu của phần tử trong ứng viên 3-itemset; khi tra cứu một giao dịch, thuật toán chỉ cần thăm các lá nằm trên nhánh khớp với các phần tử của giao dịch thay vì duyệt toàn bộ $C_3$. 
+
+\subsubsection{Mã giả (Pseudo-code)}
+
+\begin{algorithm}[H]
+\caption{Thuật toán Apriori (VLDB 1994)}
+\begin{algorithmic}[1]
+    \Require Cơ sở dữ liệu giao dịch $D$, ngưỡng tối thiểu $\text{min\_support}$
+    \Ensure Tập hợp tất cả các frequent itemsets $L = \bigcup_k L_k$
+    
+    \State $L_1 = \{\text{frequent 1-itemsets}\}$ \Comment{Lượt quét 1: đếm trực tiếp từng item}
+    \For{$k = 2$; $L_{k-1} \neq \emptyset$; $k++$}
+        \State $C_k = \text{apriori\_gen}(L_{k-1})$ \Comment{Sinh ứng viên (Join + Prune)}
+        \For{\textbf{each} transaction $t \in D$} \Comment{Lượt quét thứ $k$ trên $D$}
+            \State $C_t = \text{subset}(C_k, t)$ \Comment{Tìm các ứng viên trong $C_k$ là tập con của $t$}
+            \For{\textbf{each} candidate $c \in C_t$}
+                \State $c.\text{count}++$
+            \EndFor
+        \EndFor
+        \State $L_k = \{c \in C_k \mid c.\text{count} / |D| \geq \text{min\_support}\}$
+    \EndFor
+    \State \Return $\bigcup_k L_k$
+\end{algorithmic}
+\end{algorithm}
+
+\subsubsection{Độ phức tạp}
+
+\textbf{Độ phức tạp tính toán và không gian}
+
+Gọi $N = \vert{}D\vert{}$ là số giao dịch, $M = \vert{}\mathcal{I}\vert{}$ là số mặt hàng phân biệt, $w$ là độ dài trung bình của một giao dịch, và $K$ là kích thước của frequent itemset dài nhất (cũng là tổng số lượt quét cơ sở dữ liệu):
+
+\begin{itemize}
+    \item \textbf{Độ phức tạp thời gian:}
+
+    \begin{itemize}
+        \item Lượt 1 tốn $O(N \cdot w)$ để đếm tần suất 1-itemset.
+        \item Ở mỗi lượt $k \in [2, K]$, bước sinh ứng viên apriori-gen tốn $O(\vert{}L_{k-1}\vert{}^2 \cdot k + \vert{}C_k\vert{} \cdot k \log \vert{}L_{k-1}\vert{})$ để kết nối và kiểm tra $k$ tập con $(k-1)$ phần tử.
+        \item Bước đếm độ hỗ trợ trên toàn bộ $N$ giao dịch tốn $O\left(N \cdot \binom{w}{k} \cdot \text{cost}_{\text{lookup}}\right)$ (khi duyệt các tập con cỡ $k$ của giao dịch qua Hash Tree hoặc bảng băm), hoặc $O(N \cdot \vert{}C_k\vert{} \cdot w)$ nếu so khớp trực tiếp. Trong trường hợp xấu nhất khi $\text{min\_support}$ rất thấp, số lượng tập thường xuyên và ứng viên có thể tăng theo hàm mũ $O(2^M)$.
+    \end{itemize}
+
+    \item \textbf{Độ phức tạp không gian:} Chủ yếu nằm ở việc lưu trữ tập ứng viên $C_k$ (và cấu trúc Hash Tree đi kèm) cùng $L_{k-1}$ trong bộ nhớ chính: $O(\vert{}C_k\vert{} \cdot k + \vert{}L_{k-1}\vert{} \cdot (k-1))$.
+\end{itemize}

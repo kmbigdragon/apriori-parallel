@@ -1,0 +1,276 @@
+\section{Thực nghiệm và đánh giá}\label{sec:thucnghiem}
+
+\subsection{Môi trường thực nghiệm}\label{sec:moitruong}
+
+Các thực nghiệm nhằm đánh giá hiệu năng của các chiến lược song song hóa trong khai phá tập phổ biến bằng thuật toán Apriori. Nội dung tập trung vào thời gian thực thi của phiên bản tuần tự và các chiến lược song song, đồng thời xem xét ảnh hưởng của số luồng và đặc điểm dữ liệu đầu vào đến khả năng tăng tốc.
+
+Chương trình được chạy trên bốn máy tính có cấu hình phần cứng khác nhau. Thông tin về bộ xử lý, số nhân vật lý, số luồng logic và hệ điều hành của từng máy được tổng hợp trong Bảng~\ref{tab:env}.
+\addtocounter{table}{-1}
+\begin{table}[H]
+\centering
+\caption{Môi trường thực nghiệm trên bốn máy.}\label{tab:env}
+\begin{tabular}{@{}l l c c l c@{}}
+\toprule
+\textbf{Máy} & \textbf{Bộ xử lý} & \textbf{Nhân vật lý} & \textbf{Luồng logic} & \textbf{Hệ điều hành} & \textbf{RAM} \\
+\midrule
+M1 & Intel Core i5-6300U   & 2 & 4  & Fedora 45 (Linux) & 16\,GB \\
+M2 & AMD Ryzen 7 8840HS    & 8 & 16 & Windows 11        & 16\,GB \\
+M3 & Intel Core i7-11800H  & 8 & 16 & Windows 11        & 32\,GB \\
+M4 & AMD Ryzen 5 7235HS    & 4 & 8  & Windows 11        & 
+16\,GB\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+M1 có cấu hình nhỏ nhất với 2 nhân vật lý và 4 luồng logic; M2 và M3 đều có 8 nhân vật lý và 16 luồng logic; M4 nằm giữa hai nhóm này với 4 nhân vật lý và 8 luồng logic. Việc chọn các máy có cấu hình khác nhau giúp khảo sát khả năng mở rộng của chương trình trong những điều kiện phần cứng không giống nhau.
+
+Các máy M2, M3 và M4 chạy Windows với MinGW, còn M1 chạy Linux với G++. Phiên bản G++ sử dụng là 16.2.1, phiên bản CMake sử dụng là 3.29.2.
+
+%---------------------------------------------------------------------
+\subsection{Dữ liệu}\label{sec:dulieu}
+
+Thực nghiệm sử dụng năm bộ dữ liệu thuộc kho Frequent Itemset Mining Dataset Repository (FIMI) \cite{fimi}. Các bộ dữ liệu có quy mô và đặc điểm phân bố khác nhau, gồm dữ liệu dày, dữ liệu thưa và dữ liệu tổng hợp, nhằm khảo sát hiệu quả của các chiến lược song song trong những điều kiện khai phá khác nhau. Đặc trưng của từng bộ dữ liệu và ngưỡng hỗ trợ tối thiểu tương ứng được trình bày trong Bảng~\ref{tab:data}.
+
+\begin{table}[H]
+\centering
+\caption{Đặc trưng của các bộ dữ liệu thực nghiệm và ngưỡng hỗ trợ tối thiểu sử dụng.}\label{tab:data}
+\begin{tabular}{@{}lrrrlc@{}}
+\toprule
+Bộ dữ liệu & Số giao dịch & Số item & Độ dài TB & Loại & Ngưỡng hỗ trợ tối thiểu \\
+\midrule
+chess        & 3\,196   & 75     & 37,0 & Dày               & 0,6 \\
+mushroom     & 8\,124   & 119    & 23,0 & Dày               & 0,1 \\
+accidents    & 340\,183 & 468    & 33,8 & Dày               & 0,5 \\
+T40I10D100K  & 100\,000 & 942    & 39,6 & Thưa, tổng hợp    & 0,01 \\
+kosarak      & 990\,002 & 41\,270 & 8,1  & Thưa              & 0,002 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Các bộ dữ liệu khác nhau đáng kể về quy mô và cấu trúc giao dịch. Chess có số giao dịch nhỏ nhất nhưng độ dài trung bình lớn, trong khi kosarak có gần một triệu giao dịch và 41\,270 item phân biệt nhưng độ dài trung bình chỉ 8,1. T40I10D100K cũng thuộc nhóm dữ liệu thưa trong phân loại được dùng ở thực nghiệm, song có độ dài giao dịch trung bình lớn hơn kosarak. Giao dịch dài làm tăng số tổ hợp ứng viên cần xét, còn số giao dịch lớn làm tăng chi phí quét cơ sở dữ liệu ở mỗi lượt đếm support; do đó số lượng giao dịch riêng lẻ chưa phản ánh đủ mức độ tốn kém của quá trình khai phá.
+
+Ngưỡng hỗ trợ được chọn riêng cho từng bộ dữ liệu thay vì dùng chung một giá trị, để mỗi cấu hình khai phá cho ra số tập phổ biến đủ phục vụ việc đánh giá hiệu năng. Vì ngưỡng ảnh hưởng trực tiếp đến số ứng viên và số thao tác đếm, chênh lệch thời gian giữa hai bộ dữ liệu khác nhau không chỉ phản ánh quy mô dữ liệu mà còn chịu ảnh hưởng của ngưỡng đã chọn. Trong các phép so sánh giữa các chiến lược trên cùng một bộ dữ liệu, dữ liệu đầu vào và ngưỡng hỗ trợ được giữ nguyên, nên khác biệt về thời gian chủ yếu đến từ cách tổ chức tính toán và số luồng.
+
+%---------------------------------------------------------------------
+\subsection{Thiết kế thực nghiệm và chỉ số đánh giá}\label{sec:thietke}
+
+Số luồng được chọn theo các lũy thừa của 2 và bổ sung mức bằng số luồng logic của từng máy. Mỗi cấu hình được chạy lặp lại nhiều lần để hạn chế ảnh hưởng của biến động khi đo thời gian (Bảng~\ref{tab:design}). Tổng số lần thực thi trên cả bốn máy là 9\,625. Các cấu hình được chạy xen kẽ giữa các vòng để hạn chế ảnh hưởng của sự thay đổi nhiệt độ và xung nhịp theo thời gian. Thời gian thực thi của mỗi cấu hình được tổng hợp bằng trung vị thay vì trung bình cộng, nhằm giảm ảnh hưởng của các lần đo bất thường.
+
+\begin{table}[H]
+\centering
+\caption{Số luồng và số lần chạy lặp của mỗi cấu hình trên từng máy.}\label{tab:design}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Máy & Số luồng yêu cầu $p$ & Số lần chạy mỗi cấu hình \\
+\midrule
+M1 & $\{1,2,4\}$          & 35 \\
+M2 & $\{1,2,4,8,16\}$     & 35 \\
+M3 & $\{1,2,4,8,16\}$     & 35 \\
+M4 & $\{1,2,4,8\}$        & 35 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Các chỉ số đánh giá gồm:
+\begin{itemize}
+  \item \textbf{Thời gian thực thi} $T$: thời gian thực hiện quá trình khai phá, không gồm thời gian đọc dữ liệu từ tệp.
+  \item \textbf{Tăng tốc} (Speedup): mức cải thiện thời gian của cấu hình song song so với cấu hình tuần tự,
+  \begin{equation}\label{eq:speedup}
+    S_p = \frac{T_{\mathrm{seq}}}{T_p},
+  \end{equation}
+  trong đó $T_{\mathrm{seq}}$ là thời gian của thuật toán tuần tự và $T_p$ là thời gian khi dùng $p$ luồng.
+  \item \textbf{Hiệu suất song song} (Efficiency): mức độ sử dụng tài nguyên xử lý song song,
+  \begin{equation}\label{eq:efficiency}
+    E_p = \frac{S_p}{p}.
+  \end{equation}
+  \item \textbf{Hệ số biến thiên} (CV): tỉ số giữa độ lệch chuẩn và giá trị trung bình của thời gian thực thi qua các lần lặp, dùng để quan sát mức dao động của phép đo.
+\end{itemize}
+
+Khi tổng hợp kết quả trên năm bộ dữ liệu, nhóm dùng trung bình nhân (geometric mean) của các giá trị speedup. Cách tổng hợp này phản ánh xu hướng tăng tốc chung mà không để một bộ dữ liệu có speedup lớn chi phối kết quả.
+
+%---------------------------------------------------------------------
+\subsection{Kết quả thực nghiệm}\label{sec:ketqua}
+
+\subsubsection{Tính nhất quán của kết quả khai phá}
+
+Trước khi đánh giá hiệu năng, nhóm kiểm tra tính nhất quán của kết quả giữa các phiên bản và cấu hình. Cả bốn máy, ba chiến lược song song và các mức số luồng đều cho cùng số lượng tập phổ biến trên từng bộ dữ liệu; toàn bộ 9\,625 lần chạy thống nhất về số lượng này. Do đó có thể so sánh thời gian thực thi giữa các cấu hình trên cùng một cơ sở đầu vào. Tính đúng đắn của toàn bộ itemset và support đã được kiểm thử ở mục \ref{sec:impl-test}, trên dữ liệu thực nghiệm cần đối chiếu trực tiếp danh sách itemset và giá trị support tương ứng.
+
+\subsubsection{So sánh thời gian thực thi}\label{sec:sosanhthoigian}
+
+Thời gian khai phá của chế độ tuần tự và của cấu hình song song nhanh nhất trên từng máy được thể hiện trong Hình~\ref{fig:execution-time}.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{images/machines_times.pdf}
+    \caption{So sánh thời gian thực thi trên bốn máy}
+    \label{fig:execution-time}
+\end{figure}
+
+Thứ tự hiệu năng giữa các máy thay đổi khi chuyển từ tuần tự sang song song. Ở chế độ tuần tự, M2 có thời gian thấp nhất trên cả năm bộ dữ liệu; với cấu hình song song nhanh nhất, M3 lại có thời gian thấp nhất trên cả năm bộ. Như vậy, máy có thời gian tuần tự tốt nhất chưa chắc là máy khai thác song song hiệu quả nhất.
+
+Trong năm bộ dữ liệu, accidents có thời gian tuần tự lớn nhất trên cả bốn máy; khi dùng cấu hình song song nhanh nhất, thời gian giảm đáng kể. Riêng trên M3, thời gian thực thi của năm bộ dữ liệu nằm trong khoảng 0,219--0,998 giây.
+
+Sự khác biệt giữa các máy không chỉ phụ thuộc vào số nhân vật lý hay số luồng logic. Kiến trúc bộ xử lý, khả năng duy trì xung nhịp khi tải cao, hệ thống bộ nhớ và môi trường biên dịch đều có thể ảnh hưởng đến kết quả. Vì vậy, số liệu trong Hình~\ref{fig:execution-time} phản ánh hiệu năng của toàn bộ cấu hình thực nghiệm, chưa đủ cơ sở để quy sự khác biệt cho riêng một đặc điểm phần cứng nào.
+
+\subsubsection{So sánh các chiến lược song song}\label{sec:sosanhchienluoc}
+
+Ba chiến lược Count Distribution (CD), Data Distribution (DD) và Atomic được so sánh qua hệ số tăng tốc trong Hình~\ref{fig:strategy-comparison}; một số trường hợp tiêu biểu được tóm tắt trong Bảng~\ref{tab:strategy}.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{images/machines_strategies.pdf}
+    \caption{So sánh các chiến lược song song trên bốn máy}
+    \label{fig:strategy-comparison}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Một số trường hợp tiêu biểu khi so sánh các chiến lược song song.}\label{tab:strategy}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{4.2cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+Trường hợp & Kết quả & Nhận xét \\
+\midrule
+20 cặp (máy, bộ dữ liệu) &
+CD có cấu hình nhanh nhất ở 17 cặp &
+CD hiệu quả tương đối tốt trên nhiều loại dữ liệu và phần cứng \\
+kosarak, DD &
+Speedup chỉ khoảng 1,2--1,9; thời gian DD cao hơn CD khoảng 2--4,2 lần &
+Mỗi phần việc vẫn quét toàn bộ cơ sở dữ liệu \\
+accidents, M3, $p=16$ &
+CD đạt speedup khoảng 7,83; Atomic chỉ đạt khoảng 2,69 &
+Chi phí đồng bộ của Atomic làm giảm mạnh lợi ích khi tăng luồng \\
+T40I10D100K và kosarak, M4 &
+Atomic nhanh hơn CD khoảng 3--7\% &
+Atomic vẫn có trường hợp đạt kết quả tốt \\
+chess, M1, $p=2$ &
+DD thấp hơn cấu hình CD nhanh nhất khoảng 2\% &
+Chênh lệch nhỏ, cần thận trọng do M1 có độ dao động lớn \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Count Distribution.} Trên 20 cặp máy và bộ dữ liệu, CD có cấu hình đạt thời gian thấp nhất ở 17 trường hợp. Trong CD, mỗi luồng dùng một mảng đếm riêng ở giai đoạn đếm support nên hạn chế được tranh chấp khi cập nhật bộ đếm; sau đó các mảng được cộng gộp để thu kết quả cuối cùng.
+
+\paragraph{Data Distribution.} Hiệu quả của DD thay đổi đáng kể theo bộ dữ liệu. Chiến lược này chia các cây con của trie thành những phần việc riêng, nhưng mỗi phần vẫn phải duyệt toàn bộ cơ sở dữ liệu, nên lượng dữ liệu phải quét tăng khi số phần việc tăng. Hạn chế thể hiện rõ trên kosarak, nơi speedup của DD chỉ khoảng 1,2--1,9 lần và thời gian cao hơn CD khoảng 2--4,2 lần ở các cấu hình được so sánh. Ngoài ra, trên M1 với chess, cấu hình DD dùng 2 luồng có thời gian thấp hơn cấu hình CD nhanh nhất khoảng 2\%; chênh lệch này cần xem xét thận trọng do độ dao động của phép đo trên M1 tương đối lớn. Như vậy, chia tập ứng viên không nhất thiết làm giảm tổng chi phí tính toán nếu mỗi phần vẫn phải quét lại toàn bộ cơ sở dữ liệu.
+
+\paragraph{Atomic.} Các luồng cùng cập nhật một mảng đếm dùng chung bằng thao tác nguyên tử, tránh được việc duy trì và cộng gộp nhiều mảng đếm riêng nhưng có thể phát sinh tranh chấp khi nhiều luồng cập nhật cùng vị trí bộ nhớ. Sự khác biệt thể hiện rõ trên accidents: tại M3 với 16 luồng, CD đạt speedup khoảng 7,83 trong khi Atomic chỉ đạt khoảng 2,69. Tuy vậy, Atomic vẫn có trường hợp tốt: trên M4, chiến lược này nhanh hơn CD ở T40I10D100K và kosarak khoảng 3--7\%. 
+
+Nhìn chung, CD cho kết quả tốt nhất trong phần lớn trường hợp nhưng không chiếm ưu thế tuyệt đối. Hiệu quả của mỗi chiến lược còn phụ thuộc vào cách phân bố công việc, số lần quét cơ sở dữ liệu và chi phí đồng bộ.
+
+\subsubsection{Khả năng tăng tốc và hiệu suất của CD}\label{sec:cd}
+
+Vì CD tốt nhất trong phần lớn trường hợp, chiến lược này được chọn để phân tích sâu hơn về khả năng mở rộng khi tăng số luồng. Quan hệ giữa số luồng, mức độ tăng tốc và hiệu suất song song được thể hiện trong Hình~\ref{fig:cd-speedup}, các giá trị tổng hợp được nêu trong Bảng~\ref{tab:cd}.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{images/machines_speedup.pdf}
+    \caption{Hệ số tăng tốc của chiến lược CD theo số luồng}
+    \label{fig:cd-speedup}
+\end{figure}
+
+\addtocounter{table}{-1}
+\begin{table}[H]
+\centering
+\caption{Mức độ tăng tốc, hiệu suất và lợi ích của SMT đối với CD (trung bình nhân qua năm bộ dữ liệu).}\label{tab:cd}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+Máy & \shortstack{$S_p$ tại\\số nhân vật lý} & \shortstack{$S_p$ tại\\số luồng logic} & \shortstack{$E_p$ tại\\số luồng logic} & \shortstack{Tăng thêm\\nhờ SMT} & \shortstack{$T_{\mathrm{CD}(1)}/T_{\mathrm{CD}(p)}$\\tại luồng logic} \\
+\midrule
+M1 & 2,05 ($p=2$) & 2,32 ($p=4$)  & 0,58 & 13\% & 2,17 \\
+M2 & 4,17 ($p=8$) & 4,58 ($p=16$) & 0,29 & 10\% & 4,53 \\
+M3 & 5,77 ($p=8$) & 7,75 ($p=16$) & 0,48 & 34\% & 7,40 \\
+M4 & 3,39 ($p=4$) & 4,20 ($p=8$)  & 0,52 & 24\% & 3,98 \\
+\bottomrule
+\end{tabular}
+\par\smallskip
+{\footnotesize \textit{Ghi chú:} $S_p$ tính theo công thức~\eqref{eq:speedup} so với bản tuần tự seq; $E_p$ tính theo~\eqref{eq:efficiency}; cột ``Tăng thêm nhờ SMT'' là mức tăng của $S_p$ khi chuyển từ số nhân vật lý sang số luồng logic.}
+\end{table}
+
+Theo trung bình nhân trên năm bộ dữ liệu, M3 đạt mức độ tăng tốc cao nhất trong bốn máy: 5,77 lần tại 8 luồng và 7,75 lần tại 16 luồng. M4 đạt 3,39 lần tại 4 luồng và 4,20 lần tại 8 luồng; M1 đạt 2,05 lần tại 2 luồng và 2,32 lần tại 4 luồng; M2 đạt 4,17 lần tại 8 luồng và 4,58 lần tại 16 luồng. Mức tăng tốc khi mở rộng số luồng vì vậy khác nhau giữa các cấu hình phần cứng.
+
+Trên M2, dù mức độ tăng tốc tổng hợp vẫn tăng khi chuyển sang 16 luồng, kết quả trên từng bộ dữ liệu không hoàn toàn giống nhau. Với accidents, mức độ tăng tốc giảm từ 4,32 lần tại 8 luồng xuống 3,33 lần tại 16 luồng, và hiện tượng này xuất hiện trong các lần chạy lặp lại. Do thí nghiệm chưa ghi nhận nhiệt độ, xung nhịp và công suất tiêu thụ của bộ xử lý, chưa thể xác định nguyên nhân cụ thể của sự suy giảm này.
+
+Hiệu suất song song giảm khi số luồng tăng. Tại số luồng logic tối đa, hiệu suất trung bình nhân là 0,58 trên M1, 0,29 trên M2, 0,48 trên M3 và 0,52 trên M4, tức mức tăng tốc thấp hơn mức tăng tương ứng của số luồng. Việc dùng các luồng logic qua SMT không mang lại cải thiện tương đương với việc tăng gấp đôi số luồng. Khi chuyển từ cấu hình dùng hết nhân vật lý sang dùng hết luồng logic, mức độ tăng tốc trung bình nhân tăng khoảng 13\% trên M1, 10\% trên M2, 34\% trên M3 và 24\% trên M4. Như vậy SMT vẫn mang lại lợi ích bổ sung trên cả bốn máy, nhưng mức cải thiện phụ thuộc vào phần cứng và bộ dữ liệu.
+
+Sự suy giảm hiệu suất có thể liên quan đến việc các luồng chia sẻ tài nguyên phần cứng như bộ nhớ đệm và băng thông bộ nhớ; chi phí quản lý luồng và các phần chưa song song hóa cũng có thể hạn chế mức độ tăng tốc tổng thể. Đây là các khả năng giải thích dựa trên đặc điểm chương trình và kết quả đo, chưa được xác nhận bằng phép đo phần cứng.
+
+Cần lưu ý rằng mức độ tăng tốc trong thí nghiệm được tính so với bản tuần tự seq, không phải so với CD chạy một luồng; CD một luồng đã nhanh hơn seq khoảng 1--7\% theo trung bình nhân tùy máy. Do đó mức độ tăng tốc so với seq bao gồm cả khác biệt giữa hai cách cài đặt ở một luồng. Nếu chỉ xét mức cải thiện khi mở rộng số luồng của CD, có thể dùng tỉ số $T_{\mathrm{CD}(1)}/T_{\mathrm{CD}(p)}$; tại số luồng logic tối đa, tỉ số này là 2,17 trên M1, 4,53 trên M2, 7,40 trên M3 và 3,98 trên M4 (Bảng~\ref{tab:cd}).
+
+\subsubsection{Phân bố thời gian thực thi}\label{sec:phanbo}
+
+Tỉ trọng thời gian của từng giai đoạn khi chạy tuần tự được thể hiện trong Hình~\ref{fig:time-breakdown}, giá trị của giai đoạn đếm support được nêu trong Bảng~\ref{tab:breakdown}.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{images/machines_breakdown.pdf}
+    \caption{Phân bố thời gian thực thi giữa các công đoạn}
+    \label{fig:time-breakdown}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Tỉ lệ thời gian của giai đoạn đếm support (gồm pass 1) trong thực thi tuần tự.}\label{tab:breakdown}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+Bộ dữ liệu & Trung vị qua bốn máy (\%) & Khoảng giá trị giữa bốn máy (\%) \\
+\midrule
+chess        & 95,4 & 94,3--95,9 \\
+mushroom     & 89,8 & 88,1--90,8 \\
+accidents    & 99,0 & 98,8--99,0 \\
+T40I10D100K  & 95,9 & 95,8--96,1 \\
+kosarak      & 94,2 & 93,8--94,3 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Đếm support chiếm phần lớn thời gian thực thi tuần tự trên cả năm bộ dữ liệu, từ khoảng 89,8\% trên mushroom đến 99,0\% trên accidents, và tương đối ổn định giữa các máy. Tỉ trọng lớn này cho thấy đây là thành phần chi phối thời gian chạy, nên việc tập trung song song hóa giai đoạn này là phù hợp với mục tiêu giảm thời gian khai phá; cả ba chiến lược CD, DD và Atomic đều nhằm vào giai đoạn này.
+
+Tuy vậy, tỉ trọng lớn không có nghĩa là giai đoạn này có thể tăng tốc tùy ý. Hiệu quả thực tế còn phụ thuộc vào cách chia việc, chi phí đồng bộ và khả năng khai thác tài nguyên của máy. Khi thời gian đếm support giảm, các giai đoạn còn lại như sinh ứng viên, dựng trie và tiền xử lý có thể trở thành yếu tố giới hạn mức độ tăng tốc tổng thể.
+
+\subsubsection{Độ ổn định của phép đo}\label{sec:onddinh}
+
+Mức dao động giữa các lần chạy được dùng để đánh giá độ tin cậy của các so sánh. Phân bố thời gian tương đối so với trung vị của từng cấu hình được thể hiện trong Hình~\ref{fig:measurement-stability}, các giá trị CV nêu trong Bảng~\ref{tab:cv}.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{images/machines_noise.pdf}
+    \caption{Độ biến động thời gian thực thi giữa các lần đo}
+    \label{fig:measurement-stability}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Hệ số biến thiên (CV) của thời gian thực thi trên bốn máy.}\label{tab:cv}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+Máy & CV trung vị (\%) & CV lớn nhất (\%) \\
+\midrule
+M1 & 8,4 & 20,3 \\
+M2 & 3,6 & 6,8 \\
+M3 & 2,2 & 5,1 \\
+M4 & 5,8 & 14,4 \\
+\bottomrule
+\end{tabular}
+\par\smallskip
+\end{table}
+
+Theo CV trung vị, M3 ổn định nhất (2,2\%), tiếp theo là M2 (3,6\%), M4 (5,8\%) và M1 (8,4\%). Trong phạm vi các phép đo, kết quả trên M3 có độ phân tán thấp hơn, còn M1 dao động lớn hơn ba máy còn lại. CV lớn nhất ghi nhận được là 20,3\% trên M1 và 14,4\% trên M4; ở cả hai máy, một số lần chạy ở giai đoạn đầu có thời gian cao hơn các lần sau. Điều này cho thấy trạng thái hệ thống tại thời điểm chạy có thể ảnh hưởng đến kết quả đo, đặc biệt khi hai cấu hình chỉ chênh nhau một lượng nhỏ.
+
+Việc chạy xen kẽ các cấu hình và dùng trung vị qua nhiều lần lặp giúp hạn chế ảnh hưởng của các lần đo bất thường. Dù vậy, độ dao động trên M1 và M4 vẫn cần được cân nhắc khi đánh giá những chênh lệch nhỏ; không nên xem một cấu hình nhanh hơn trong vài lần chạy là đủ để kết luận nó tốt hơn một cách ổn định.
+
+%---------------------------------------------------------------------
+\subsection{Đánh giá chung}\label{sec:danhgia}
+
+Từ kết quả trên bốn máy và năm bộ dữ liệu, nhóm rút ra các nhận xét sau.
+
+\begin{enumerate}
+  \item Toàn bộ 9\,625 lần chạy đều cho cùng số lượng tập phổ biến trên từng bộ dữ liệu, tức thay đổi chiến lược song song và số luồng không làm thay đổi số lượng kết quả. Tuy nhiên, do chưa đối chiếu trực tiếp toàn bộ itemset và giá trị support, kết quả hiện tại chưa đủ để khẳng định các tập kết quả hoàn toàn giống nhau.
+  \item CD là chiến lược có hiệu quả tổng thể tốt nhất trong phạm vi thực nghiệm. Mảng đếm riêng cho từng luồng giúp giảm nhu cầu đồng bộ ở giai đoạn đếm support, và chi phí của bước cộng gộp nhìn chung không làm mất lợi thế của CD so với hai chiến lược còn lại.
+  \item Hiệu quả của DD phụ thuộc đáng kể vào đặc điểm bộ dữ liệu; việc mỗi phần việc phải quét toàn bộ cơ sở dữ liệu khiến DD bất lợi trên kosarak. Atomic có thể đạt kết quả gần hoặc tốt hơn CD ở một số cấu hình, nhưng chịu ảnh hưởng rõ rệt khi nhiều luồng cùng cập nhật các bộ đếm dùng chung.
+  \item Khả năng tăng tốc không chỉ phụ thuộc vào số luồng mà còn thay đổi theo phần cứng. M3 đạt mức độ tăng tốc trung bình nhân cao nhất tại số luồng logic tối đa, trong khi M2 dù có thời gian tuần tự thấp nhất lại không đạt mức tăng tốc tương ứng. Riêng trên M2 với accidents, thời gian của CD tăng từ khoảng 1,270 giây ở 8 luồng lên khoảng 1,65 giây ở 16 luồng; hiện tượng này xuất hiện trong các lần đo, cho thấy tăng số luồng không phải lúc nào cũng cải thiện thời gian thực thi.
+  \item SMT mang lại cải thiện bổ sung trên cả bốn máy nhưng mức tăng mức độ tăng tốc không tương ứng với số luồng logic tăng thêm. Vì vậy khi đánh giá hiệu suất cần phân biệt số nhân vật lý và số luồng logic, thay vì chỉ căn cứ vào tổng số luồng mà bộ xử lý hỗ trợ.
+  \item Độ ổn định của phép đo ảnh hưởng đến việc so sánh các cấu hình có thời gian gần nhau. Việc lặp nhiều lần, chạy xen kẽ và dùng trung vị giúp hạn chế các lần đo bất thường, nhưng kết quả trên M1 và M4 vẫn cần xem xét thận trọng do dao động cao hơn so với M2 và M3.
+\end{enumerate}
+
+Nhìn chung, kết quả thực nghiệm cho thấy OpenMP giúp cải thiện thời gian khai phá tập phổ biến bằng Apriori. Trong các cấu hình đã thử, CD là chiến lược tốt nhất ở phần lớn trường hợp; tuy nhiên mức tăng tốc vẫn phụ thuộc vào bộ dữ liệu và phần cứng, nên chưa thể khẳng định một chiến lược hay một số luồng nào luôn tối ưu cho mọi môi trường thực thi.
+

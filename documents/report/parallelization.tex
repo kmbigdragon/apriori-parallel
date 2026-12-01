@@ -1,0 +1,154 @@
+\section{Song song hóa thuật toán Apriori}
+
+\subsection{Phân tích các thành phần của thuật toán}
+
+% Việc song song hóa thuật toán Apriori nhằm khai thác sức mạnh tính toán và tổng dung lượng bộ nhớ của hệ thống đa xử lý, đồng thời phân tích bài toán đánh đổi giữa tính toán, giao tiếp/đồng bộ và bộ nhớ qua ba thuật toán nền tảng: \textbf{Count Distribution, Data Distribution} và \textbf{Candidate Distribution}.
+
+Trong thuật toán Apriori chuẩn, tổng thời gian chạy bị chi phối áp đảo bởi bước quét cơ sở dữ liệu và đếm độ hỗ trợ (support counting) ở các vòng lặp $k$. Chẳng hạn, trên tập dữ liệu dày đặc như chess, bước đếm support chiếm khoảng 95\% tổng thời gian thực thi do số lượng tập ứng viên tăng nhanh khi hạ ngưỡng $\text{min\_support}$ và giao dịch có độ dài lớn khiến số lượng tập con cần kiểm tra ở mỗi lần quét tăng mạnh.
+
+\noindent\textbf{Các phần có thể song song hóa và phần tuần tự}
+
+\medskip
+\noindent\textbf{Các phần có thể song song hóa:}
+\begin{itemize}
+    \item \textbf{Đếm $L_1$:} Quét cơ sở dữ liệu giao dịch lần đầu để đếm tần suất từng mặt hàng đơn lẻ; các giao dịch hoàn toàn độc lập nhau nên có thể chia theo khối giao dịch cho nhiều luồng.
+    \item \textbf{Sinh ứng viên (\texttt{apriori-gen}):} Các bước ghép cặp từ $L_{k-1}$ và kiểm tra tính chất Apriori (mọi tập con $(k-1)$ phần tử đều thuộc $L_{k-1}$) có thể phân hoạch trên danh sách ứng viên tiềm năng nếu cấu trúc dữ liệu tra cứu $L_{k-1}$ an toàn khi đọc đồng thời.
+    \item \textbf{Đếm support cho $C_k$:} Bước nặng nhất; mỗi giao dịch có thể được đánh giá độc lập với các giao dịch khác (chia theo giao dịch) hoặc từng nhánh/ứng viên có thể được kiểm đếm tách biệt (chia theo ứng viên).
+\end{itemize}
+
+\noindent\textbf{Các phần tuần tự còn lại và định luật Amdahl:}
+\begin{itemize}
+    \item \textbf{Xây dựng cấu trúc cây/trie lưu $C_k$:} Việc chèn ứng viên, tách nút lá và cấp phát bộ nhớ trên cấu trúc cây thường thực hiện tuần tự (hoặc gom theo từng phần) để tránh xung đột cấu trúc bộ nhớ.
+    \item \textbf{Lọc tập thường xuyên $L_k$ và điều phối vòng lặp:} Quét mảng đếm cuối mỗi lượt để lọc các mục đạt $\text{min\_support}$ và chuyển sang lượt $k+1$ có khối lượng tính toán nhỏ hơn nhiều so với đếm support.
+    \item \textbf{Giới hạn theo định luật Amdahl:} Nếu gọi $f$ là tỷ lệ thời gian của phần có thể song song hóa và $p$ là số luồng xử lý, hệ số tăng tốc lý thuyết bị giới hạn bởi:
+    \[
+        S_{\max}(p) = \frac{1}{(1 - f) + \frac{f}{p}}
+    \]
+    Ngay cả khi phần đếm support chiếm tới $95\%$ ($f = 0.95$), phần tuần tự $1 - f = 0.05$ vẫn giới hạn tốc độ tối đa ở mức $20\times$ nếu không song song hóa thêm các giai đoạn phụ hoặc chịu thêm chi phí đồng bộ/bộ nhớ.
+\end{itemize}
+
+\subsection{Ba chiến lược song song hóa: Count Distribution, Data Distribution, Candidate Distribution}
+
+Trong mô hình khai phá luật kết hợp song song của Agrawal và Shafer (1996) \cite{agrawal1996parallel} trên kiến trúc bộ nhớ phân tán (shared-nothing), ba chiến lược kinh điển giải quyết bài toán theo các hướng đánh đổi khác nhau giữa bộ nhớ, giao tiếp và tính toán:
+
+\paragraph{Count Distribution (Phân phối đếm)}
+\mbox{}\\[0.3em]
+\begin{itemize}
+    \item \textbf{Ý tưởng:} Cơ sở dữ liệu giao dịch $D$ được chia theo chiều ngang (các khối giao dịch độc lập) cho từng bộ xử lý/luồng. Mỗi đơn vị thực thi tự sinh toàn bộ tập ứng viên $C_k$ (từ $L_{k-1}$ chung), chỉ quét phần dữ liệu cục bộ của mình để đếm support cục bộ cho mọi ứng viên trong $C_k$, sau đó cộng dồn/tổng hợp các bộ đếm cục bộ thành support toàn cục để xác định $L_k$.
+    \item \textbf{Ưu điểm:}
+    \begin{itemize}
+        \item Mức độ độc lập cao khi đếm support: mỗi luồng/nút chỉ đọc phần giao dịch của riêng mình, không cần trao đổi dữ liệu giao dịch giữa các bước.
+        \item Khả năng mở rộng và hiệu năng thực tế thường tốt nhất trong ba phương pháp khi tập ứng viên $C_k$ còn nằm gọn trong bộ nhớ từng nút/luồng, đặc biệt ở các vòng lặp đầu.
+    \end{itemize}
+    \item \textbf{Nhược điểm:}
+    \begin{itemize}
+        \item Mỗi nút/nút thực thi đều phải lưu và duy trì toàn bộ bảng đếm/cây ứng viên $C_k$, không tận dụng được tổng dung lượng bộ nhớ gộp để chứa tập ứng viên khổng lồ.
+        \item Chi phí tổng hợp/đồng bộ bộ đếm ở cuối mỗi vòng lặp tăng theo kích thước của $|C_k|$ và số lượng tiến trình/luồng.
+    \end{itemize}
+\end{itemize}
+
+\paragraph{Data Distribution (Phân phối dữ liệu)}\mbox{}\\
+\begin{itemize}
+    \item \textbf{Ý tưởng:} Chia cả cơ sở dữ liệu giao dịch lẫn tập ứng viên $C_k$ cho các bộ xử lý/luồng (mỗi ứng viên trong $C_k$ chỉ do duy nhất một bộ xử lý/luồng chịu trách nhiệm đếm support toàn cục). Vì mỗi bên chỉ giữ một phần tập ứng viên nhưng lại cần kiểm tra với toàn bộ giao dịch, các bên phải luân chuyển/trao đổi các phân hoạch giao dịch qua lại trong mỗi vòng lặp để hoàn tất việc đếm cho phần ứng viên được giao.
+    \item \textbf{Ưu điểm:}
+    \begin{itemize}
+        \item Tận dụng tốt tổng dung lượng bộ nhớ của toàn hệ thống vì mỗi bên chỉ giữ một phần của $C_k$, khắc phục giới hạn bộ nhớ của Count Distribution khi $|C_k|$ quá lớn.
+    \end{itemize}
+    \item \textbf{Nhược điểm:}
+    \begin{itemize}
+        \item Chi phí truyền thông / di chuyển dữ liệu giao dịch giữa các tiến trình ở mỗi vòng quét rất lớn, làm giảm mạnh hiệu quả (thường kém hơn đáng kể so với Count Distribution trong thực nghiệm chuẩn).
+    \end{itemize}
+\end{itemize}
+
+\paragraph{Candidate Distribution (Phân phối ứng viên)}\mbox{}\\[0.3em]
+\begin{itemize}
+    \item \textbf{Ý tưởng:} Tương tự Data Distribution ở chỗ phân chia tập ứng viên $C_k$ rời nhau để mỗi bộ xử lý/luồng tự sinh và tự đếm độc lập cho nhóm ứng viên của mình (không cần đồng bộ count cho cùng một ứng viên). Tuy nhiên, thay vì luân chuyển toàn bộ cơ sở dữ liệu giao dịch qua lại ở mọi vòng, phương pháp này sao chép có chọn lọc (selective replication) chỉ những giao dịch cần thiết cho tập ứng viên của từng bên.
+    \item \textbf{Ưu điểm:}
+    \begin{itemize}
+        \item Giảm đáng kể lượng dữ liệu giao dịch phải trao đổi so với Data Distribution nhờ sao chép có chọn lọc.
+        \item Mỗi bên chủ động sinh và đếm cho phần ứng viên riêng của mình mà không cần bước cộng dồn count chung cho trùng ứng viên.
+    \end{itemize}
+    \item \textbf{Nhược điểm:}
+    \begin{itemize}
+        \item Việc phân hoạch ứng viên và xác định/sao chép đúng tập giao dịch liên quan phức tạp hơn, đồng thời dễ phát sinh mất cân bằng tải (load imbalance) nếu các nhánh ứng viên có mật độ xuất hiện hoặc độ dài giao dịch không đều.
+        \item Kích thước bản sao dữ liệu cục bộ của một số bên có thể lớn hơn $\frac{|D|}{P}$ (với $P$ là số bộ xử lý/luồng).
+    \end{itemize}
+\end{itemize}
+
+\subsubsection{Các điểm khác biệt giữa bộ nhớ phân tán (Distributed Memory) và bộ nhớ chung (Shared Memory)}
+
+Ba chiến lược song song hóa trên ban đầu được thiết kế cho kiến trúc bộ nhớ phân tán / không chia sẻ (shared-nothing multiprocessors), trong khi các mô hình dùng OpenMP hoạt động trên kiến trúc bộ nhớ chung (shared-memory multiprocessors). Khi chuyển đổi ý tưởng giữa hai kiến trúc này, cần lưu ý các khác biệt cốt lõi sau:
+
+\noindent\textbf{Không gian địa chỉ và cách truy cập dữ liệu:}
+\begin{itemize}
+    \item \textbf{Bộ nhớ phân tán:} Mỗi nút (node) có bộ nhớ riêng biệt; dữ liệu trên nút khác chỉ có thể truy cập thông qua gửi/nhận thông điệp rõ ràng (ví dụ MPI).
+    \item \textbf{Bộ nhớ chung:} Các luồng (threads) cùng truy cập một không gian địa chỉ chung trong RAM, giúp chia sẻ mảng giao dịch, tập $L_{k-1}$ hoặc cấu trúc ứng viên mà không cần sao chép/gửi bản tin qua mạng.
+\end{itemize}
+
+\noindent\textbf{Chi phí trao đổi dữ liệu và đồng bộ hóa:}
+\begin{itemize}
+    \item \textbf{Bộ nhớ phân tán:} Chi phí giao tiếp phụ thuộc băng thông và độ trễ liên kết/mạng giữa các nút; việc luân chuyển toàn bộ giao dịch như trong Data Distribution rất tốn kém.
+    \item \textbf{Bộ nhớ chung:} Không có chi phí gửi thông điệp mạng, nhưng phải trả giá cho đồng bộ luồng (\texttt{barrier}, \texttt{critical}, \texttt{atomic}, \texttt{reduction}), tranh chấp cache (\textit{cache coherence}), \textit{cache miss} và \textit{false sharing} khi nhiều luồng cùng ghi/đọc các vùng bộ nhớ lân cận.
+\end{itemize}
+
+\noindent\textbf{Quản lý bộ nhớ và dung lượng:}
+\begin{itemize}
+    \item \textbf{Bộ nhớ phân tán:} Tổng bộ nhớ khả dụng là tổng bộ nhớ của tất cả các nút, rất thuận lợi khi tập dữ liệu hoặc tập ứng viên vượt quá dung lượng của một máy đơn lẻ.
+    \item \textbf{Bộ nhớ chung:} Bị giới hạn bởi dung lượng RAM vật lý và băng thông bộ nhớ/cache của máy chủ đa nhân; nếu nhiều luồng cùng tạo mảng đếm cục bộ lớn cho $C_k$ (theo kiểu Count Distribution), áp lực lên cache và bộ nhớ có thể tăng nhanh.
+\end{itemize}
+
+\noindent\textbf{Cân bằng tải và lập lịch:}
+\begin{itemize}
+    \item \textbf{Bộ nhớ phân tán:} Cân bằng tải thường đòi hỏi điều phối phân phối công việc/dữ liệu giữa các tiến trình độc lập, chi phí di chuyển tác vụ cao hơn.
+    \item \textbf{Bộ nhớ chung:} Dễ áp dụng các cơ chế lập lịch vòng lặp linh hoạt của OpenMP (như \texttt{static}, \texttt{dynamic}, \texttt{guided}) trên các chỉ số giao dịch hoặc nhóm ứng viên với chi phí điều phối thấp hơn nhiều.
+\end{itemize}
+
+\subsection{Áp dụng cho bộ nhớ dùng chung}
+Khi chuyển sang kiến trúc bộ nhớ chung với OpenMP, các luồng không cần truyền thông điệp qua mạng nhưng phải đối mặt với tranh chấp vùng nhớ dùng chung, false sharing trên cache line và mất cân bằng tải giữa các luồng. Đề tài không cài Candidate Distribution vì trên bộ nhớ chung không cần sao chép có chọn lọc dữ liệu. Thay vào đó nhóm cài bản Atomic để làm mốc so sánh. Bảng dưới đây tổng hợp ba chiến lược đếm support được triển khai trong đề tài:
+
+\begin{table}[htbp]
+    \centering
+    \caption{So sánh các chiến lược song song hóa đếm support cho $C_k$}
+    \label{tab:chien-luoc-apriori}
+    \renewcommand{\arraystretch}{1.25}
+    \begin{tabularx}{\textwidth}{
+        >{\raggedright\arraybackslash}p{2.3cm}
+        >{\raggedright\arraybackslash}X
+        >{\raggedright\arraybackslash}p{2.7cm}
+        >{\raggedright\arraybackslash}p{2.5cm}
+        >{\centering\arraybackslash}p{2.2cm}
+    }
+        \toprule
+        \textbf{Chiến lược} & \textbf{Chia công việc} & \textbf{Mảng đếm} & \textbf{Đồng bộ} & \textbf{Bộ nhớ phụ} \\
+        \midrule
+        CD & giao dịch & riêng mỗi luồng & cộng dồn cuối pha & $p \cdot |C_k|$ \\
+        \midrule
+        DD & ứng viên (cây con) & dùng chung, rời nhau & không & $0$ \\
+        \midrule
+        atomic & giao dịch & dùng chung & \texttt{omp atomic} & $0$ \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+\noindent\textbf{Phân tích ưu và nhược điểm từng chiến lược trên OpenMP}
+\begin{itemize}
+    \item \textbf{Chiến lược CD (Count Distribution trên OpenMP):}
+    \begin{itemize}
+        \item \textbf{Ưu điểm:} Phân bổ các giao dịch theo từng khối 64 phần tử cho các luồng với mảng đếm riêng biệt (hoặc cộng dồn ở cuối pha), giúp giảm tranh chấp ghi trực tiếp khi quét dữ liệu; phương án này thường đạt hiệu năng tốt khi tập ứng viên $C_k$ vừa phải và số lượng luồng chưa quá lớn.
+        \item \textbf{Nhược điểm:} Tốn thêm bộ nhớ phụ tỷ lệ theo $p \cdot |C_k|$ (mỗi tiến trình trong $p$ luồng giữ bản đếm riêng), đồng thời pha cộng dồn cuối mỗi lượt tăng chi phí khi $|C_k|$ lớn.
+    \end{itemize}
+
+    \item \textbf{Chiến lược DD (Phân chia theo ứng viên / cây con trên OpenMP):}
+    \begin{itemize}
+        \item \textbf{Ưu điểm:} Mỗi luồng phụ trách một tập ứng viên hoặc cây con rời nhau với vùng đếm dùng chung nhưng không chồng lấn chỉ số, nên không cần đồng bộ ghi lẫn nhau và không tốn bộ nhớ phụ ($0$) cho mảng đếm nhân bản.
+        \item \textbf{Nhược điểm:} Mỗi luồng vẫn phải quét toàn bộ cơ sở dữ liệu, đồng thời rất dễ mất cân bằng tải nếu một số nhánh ứng viên hoặc cây con khớp nhiều giao dịch hơn hẳn các nhánh khác.
+    \end{itemize}
+
+    \item \textbf{Chiến lược atomic (Chia giao dịch, cập nhật nguyên tử bộ đếm chung):}
+    \begin{itemize}
+        \item \textbf{Ưu điểm:} Không tốn bộ nhớ phụ ($0$) để cấp phát mảng đếm riêng cho từng luồng, triển khai gọn gàng trên mảng đếm dùng chung và đảm bảo tính đúng đắn nhờ thao tác nguyên tử \texttt{\#pragma omp atomic}.
+        \item \textbf{Nhược điểm:} Khi nhiều luồng cùng cập nhật vào các phần tử của mảng đếm chung (đặc biệt khi $|C_k|$ nhỏ hoặc các ứng viên phổ biến xuất hiện dày đặc), chi phí thực thi lệnh \texttt{atomic} và hiện tượng \textit{cache line bouncing} giữa các nhân CPU có thể làm giảm đáng kể hệ số tăng tốc so với CD.
+    \end{itemize}
+\end{itemize}
+
+

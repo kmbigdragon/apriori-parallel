@@ -1,10 +1,15 @@
 # Kết quả đo
 
-Mỗi lần chạy `scripts/run_benchmark.py` tạo một file `bench_<ngày>_<giờ>.csv` (đổi tên được
-bằng `-o`, ví dụ `results/minh_i7-11800H.csv`). Commit các file CSV dùng trong báo cáo để kết
-quả có thể tái tạo.
+| File | Máy | Ghi chú |
+|---|---|---|
+| `bench_35runs.csv` | M1 — Intel Core i5-6300U, Fedora Linux | 35 lần lặp mỗi cấu hình |
+| `bench_20261130_015810.csv` | M2 — AMD Ryzen 7 8840HS, Windows 11 | 35 lần lặp mỗi cấu hình |
+| `bench_x35.csv` | M3 — Intel Core i7-11800H, Windows 11 | 35 lần lặp mỗi cấu hình |
+| `all_3-45_run/consummer/run_*/*.csv` | M4 — AMD Ryzen 5 7235HS, Windows 11 | 43 lô × 3 lần lặp |
+| `machines_summary.csv` | Cả 4 máy | Sinh bởi `scripts/compare_machines.py` |
+| `summary_4_machines.md` | Cả 4 máy | Bảng tổng hợp và phân tích kết quả |
 
-Mỗi dòng là **một lần chạy**:
+Các file `bench_*.csv` do `scripts/run_benchmark.py` sinh ra. Mỗi dòng là **một lần chạy**:
 
 | Cột | Ý nghĩa |
 |---|---|
@@ -19,6 +24,5 @@ Mỗi dòng là **một lần chạy**:
 | `transactions`, `frequent_itemsets`, `max_k` | Để kiểm tra mọi chiến lược cho cùng kết quả |
 | `cpu`, `logical_cpus` | Máy đo |
 
-`scripts/plot_results.py` lấy trung vị theo các lần lặp, tính speedup
-`S_p = T_seq / T_p` và efficiency `E_p = S_p / p`, rồi ghi `<tên>_summary.csv` cạnh file CSV
-và các hình vào `documents/report/figures/`.
+Speedup được tính trên trung vị qua các lần lặp: `S_p = T_seq / T_p`, efficiency
+`E_p = S_p / p`.

@@ -1,0 +1,32 @@
+\subsection{Phát biểu bài toán}
+
+Cho một cơ sở dữ liệu giao dịch
+\[
+D = \{T_1, T_2, \ldots, T_N\},
+\]
+trong đó mỗi giao dịch $T_j$ chứa một tập hợp con các mục từ một tập hợp mục tổng quát $I$. Bài toán Khai phá Tập mục Phổ biến (Frequent Itemset Mining - FIM) là xác định tất cả các tập mục có độ hỗ trợ (support) thỏa mãn một ngưỡng hỗ trợ tối thiểu (\textit{minsup}) cho trước.
+
+Đối với một tập mục $X \subseteq I$, số đếm hỗ trợ (support count) của nó được định nghĩa là
+\[
+\operatorname{supp\_count}(X)
+=
+\left|\{T_j \in D \mid X \subseteq T_j\}\right|.
+\]
+
+Một tập mục $X$ được coi là phổ biến nếu
+\[
+\operatorname{supp\_count}(X)
+\geq \operatorname{minsup\_count},
+\]
+trong đó $\operatorname{minsup\_count}$ là số lượng giao dịch tối thiểu bắt buộc phải chứa $X$. Nếu ngưỡng hỗ trợ tối thiểu được quy định dưới dạng tỷ lệ tương đối, nó có thể được chuyển đổi thành một giá trị tuyệt đối thông qua công thức
+\[
+\operatorname{minsup\_count}
+=
+\left\lceil \operatorname{minsup} \times N \right\rceil.
+\]
+
+Thách thức về mặt tính toán nằm ở việc xác định tất cả các tập mục phổ biến một cách hiệu quả, đặc biệt là khi cơ sở dữ liệu giao dịch lớn hoặc ngưỡng hỗ trợ tối thiểu thấp; điều này dẫn đến số lượng tập mục ứng viên rất lớn và các thao tác đếm độ hỗ trợ trở nên tốn kém.
+
+Do đó, dự án này tập trung vào việc triển khai và song song hóa thuật toán Apriori bằng cách sử dụng OpenMP trên các bộ vi xử lý đa nhân có bộ nhớ chia sẻ. Mục tiêu là tận dụng tính toán song song để giảm thời gian thực thi trong khi vẫn đảm bảo tính chính xác của kết quả khai phá.
+
+Với một cơ sở dữ liệu giao dịch và một ngưỡng hỗ trợ tối thiểu cho trước, kết quả đầu ra mong đợi là tập hợp đầy đủ các tập mục phổ biến cùng với số đếm hỗ trợ tương ứng của chúng. Việc trích xuất các luật kết hợp (association rules) từ các tập mục phổ biến này nằm ngoài phạm vi của dự án này.

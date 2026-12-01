@@ -12,17 +12,17 @@ cách hoặc tab. Dòng trống bị bỏ qua; item lặp lại trong một dòn
 2 5
 ```
 
-## `sample/` — dữ liệu nhỏ (được commit)
+## `sample/` — dữ liệu nhỏ
 
 | File | Mô tả |
 |---|---|
-| `agrawal94.dat` | CSDL 4 giao dịch trong ví dụ của Agrawal & Srikant (1994). Với `minsup = 2` thu được 9 tập phổ biến, lớn nhất là `{2, 3, 5}`. Dùng trong test và để chạy tay trong báo cáo. |
+| `agrawal94.dat` | CSDL 4 giao dịch trong ví dụ của Agrawal & Srikant (1994). Với `minsup = 2` thu được 9 tập phổ biến, lớn nhất là `{2, 3, 5}`. Dùng trong kiểm thử. |
 
 ```bash
 build/bin/apriori -i data/sample/agrawal94.dat -c 2 -a seq -o -
 ```
 
-## `raw/` — dữ liệu benchmark (không commit)
+## `raw/` — dữ liệu benchmark
 
 Tải từ [FIMI Repository](https://fimi.uantwerpen.be/data/) bằng:
 
@@ -45,9 +45,9 @@ python scripts/download_datasets.py --all    # thêm connect, pumsb
 
 Mật độ = độ dài trung bình / số item.
 
-### Ngưỡng support gợi ý
+### Ngưỡng support dùng trong thực nghiệm
 
-Thời gian chạy tuần tự trên i7-11800H; đây là các mức mặc định của `run_benchmark.py`.
+Đây là các mức mặc định của `run_benchmark.py`; thời gian chạy tuần tự đo trên i7-11800H.
 
 | Bộ dữ liệu | minsup | Số tập phổ biến | k lớn nhất | Thời gian tuần tự |
 |---|---:|---:|---:|---:|
@@ -57,4 +57,4 @@ Thời gian chạy tuần tự trên i7-11800H; đây là các mức mặc đị
 | T40I10D100K | 0.01 | 65 236 | 13 | ~3,9 s |
 | kosarak | 0.002 | 39 464 | 13 | ~2,1 s |
 
-minsup càng nhỏ thì càng nhiều ứng viên và thời gian tăng rất nhanh; hãy tăng dần từ mức cao.
+minsup càng nhỏ thì càng nhiều ứng viên và thời gian chạy tăng rất nhanh.

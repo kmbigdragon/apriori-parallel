@@ -1,78 +1,134 @@
-% Báo cáo bài tập lớn — Tính toán song song
-% Biên dịch:  latexmk -pdf main.tex      (hoặc pdflatex -> bibtex -> pdflatex x2)
-% Mỗi chương nằm trong sections/, hình trong figures/, tài liệu tham khảo trong references.bib.
-\documentclass[12pt, a4paper]{report}
-
-\usepackage[T1, T5]{fontenc}
-\usepackage[utf8]{inputenc}
+\documentclass[a4paper,12pt]{article}
 \usepackage[vietnamese]{babel}
-\usepackage{lmodern}
-\usepackage[margin=2.5cm]{geometry}
-\usepackage{microtype}
-\linespread{1.25}  % giãn dòng ~1,5 (không cần gói setspace)
-
-\usepackage{amsmath, amssymb, amsthm}
 \usepackage{graphicx}
-\graphicspath{{figures/}{../assets/}}
-\usepackage{booktabs, array}
-\usepackage{caption, subcaption}
-\usepackage{float}
-\usepackage{xcolor}
-\usepackage{algorithm}
-\usepackage[noend]{algpseudocode}
-\usepackage{listings}
-\usepackage{enumitem}
 \usepackage{hyperref}
+\usepackage{geometry}
+\usepackage{indentfirst}
+\usepackage{amsmath}
+\usepackage{float}
+\geometry{top=2.5cm, bottom=2.5cm, left=2.5cm, right=2.5cm}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{subcaption}
+\captionsetup[subfigure]{labelformat=parens}
+\usepackage{caption}
+\usepackage{placeins}
 
-\definecolor{husred}{RGB}{120, 0, 0}
-\hypersetup{colorlinks=true, linkcolor=husred, citecolor=husred, urlcolor=husred}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{ltablex}
+\usepackage{array}
+\usepackage{amsmath}
+\usepackage{caption}
 
-% Tên tiếng Việt cho các môi trường
-\floatname{algorithm}{Thuật toán}
-\renewcommand{\lstlistingname}{Mã nguồn}
+\setcounter{secnumdepth}{4}
+\setcounter{tocdepth}{4}
+\renewcommand{\theparagraph}{\alph{paragraph})}
 
-\lstdefinestyle{cpp}{
-  language=C++,
-  basicstyle=\ttfamily\small,
-  keywordstyle=\color{husred}\bfseries,
-  commentstyle=\color{black!55}\itshape,
-  morekeywords={pragma, omp, parallel, for, schedule, atomic, reduction},
-  frame=single, rulecolor=\color{black!25},
-  columns=fullflexible, keepspaces=true, showstringspaces=false,
-  numbers=left, numberstyle=\tiny\color{black!50},
-  texcl=true,  % comment do LaTeX xử lý nên viết được tiếng Việt
+\usepackage{amsmath,amssymb}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+
+% Tùy chỉnh hiển thị Input và Output
+\algrenewcommand\algorithmicrequire{\textbf{Input:}}
+\algrenewcommand\algorithmicensure{\textbf{Output:}}
+
+\lstset{
+    backgroundcolor=\color{gray!10},
+    basicstyle=\ttfamily\small,
+    keywordstyle=\color{blue},
+    commentstyle=\color{green!50!black},
+    stringstyle=\color{red},
+    numberstyle=\tiny\color{gray},
+    numbers=left,
+    frame=single,
+    breaklines=true,
+    tabsize=2
 }
-\lstset{style=cpp}
 
-% Ký hiệu dùng chung
-\newcommand{\Ck}{C_k}
-\newcommand{\Lk}{L_k}
-\newcommand{\minsup}{\mathit{minsup}}
-\newcommand{\supp}{\operatorname{supp}}
-\newcommand{\todo}[1]{\textcolor{red}{\textbf{[TODO: #1]}}}
 
 \begin{document}
 
-\input{sections/00-title}
+%----------- Trang bìa ----------- 
+\fbox{%
+\begin{minipage}[c][0.95\textheight][c]{0.9\textwidth}
+\begin{titlepage}
+    \begin{center}
+        \textbf{ĐẠI HỌC QUỐC GIA HÀ NỘI}\\[1ex]
+        \textbf{TRƯỜNG ĐẠI HỌC KHOA HỌC TỰ NHIÊN}\\[1ex] 
+        \textbf{KHOA TOÁN - CƠ - TIN HỌC}\\[1ex] 
+        \rule{6cm}{0.4pt} \\[3ex]
 
-\pagenumbering{roman}
+        % Logo
+        \includegraphics[width=0.3\textwidth]{images/logo_hus.jpg} \\[3ex]
+
+        {\Large{\textbf{BÁO CÁO CUỐI KỲ}}} \\[2ex]
+
+         % \textbf{\LARGE MACHINE LEARNING} \\[0,5cm]
+        %{\Large{\textbf{MACHINE LEARNING}}} \\[2ex] 
+        
+        {\Large \textbf{Song song hóa thuật toán Apriori \\khai phá tập phổ biến bằng OpenMP}} \\[8ex]
+        
+        {\textbf{Mã học phần: MAT3148}} \\[2ex] 
+        %{\LARGE\bfseries So sánh biến đổi Fourier và Wavelet trong phát hiện biên trên ảnh siêu âm gan}\\[10pt]
+        \begin{tabular}{l}
+            \textbf{Giảng viên:} TS. Nguyễn Hải Vinh
+        \end{tabular} \\[2ex]
+        \begin{tabular}{l}
+            \textbf{Sinh viên thực hiện:}
+        \end{tabular} \\[2ex]
+        \begin{tabular}{l c l}
+    Trần Đăng Quang Minh & - & 23000141 \\
+    Nguyễn Thị Thanh Mai & - & 23000139 \\
+    Nguyễn Xuân Nam      & - & 23000142 \\
+    Nguyễn Thị Hiền Trang & - & 23000161 \\
+        \end{tabular} \\[8ex]
+
+        
+        {\large Hà Nội, 2026}
+    \end{center}
+\end{titlepage}
+\end{minipage}
+}
+%----------- Nội dung chính -----------
+\renewcommand{\contentsname}{\Large \textbf{MỤC LỤC}}
 \tableofcontents
+\clearpage   % hoặc \newpage để sang trang mới
+%----------- Danh mục hình ảnh -----------
+\renewcommand{\listfigurename}{\Large \textbf{DANH MỤC HÌNH ẢNH}}
 \listoffigures
+\clearpage
+%----------- Danh mục bảng -----------
+\renewcommand{\listtablename}{\Large \textbf{DANH MỤC BẢNG}}
 \listoftables
 \clearpage
-\pagenumbering{arabic}
+%----------- Nội dung chính -----------
 
-\input{sections/01-introduction}
-\input{sections/02-background}
-\input{sections/03-parallelization}
-\input{sections/04-implementation}
-\input{sections/05-experiments}
-\input{sections/06-conclusion}
+\input{TongQuanDeTai/LiDoChon}
+\input{TongQuanDeTai/GioiThieu}
+\input{TongQuanDeTai/BaiToan}
+\input{TongQuanDeTai/MucTieuNghienCuu}
+% \input{TongQuanDeTai/PhamViUD}
 
+\input{CoSoLyThuyet/Frequent_Itemsets}
+\input{CoSoLyThuyet/Apriori}
+\input{CoSoLyThuyet/OpenMP}
+
+\input{parallelization}
+
+\input{ThietKeVaCaiDat/CaiDat}
+\input{ThietKeVaCaiDat/Thucnghiem}
+
+\input{Conclusion}
+
+%----------- Tài liệu tham khảo ----------
+\clearpage
+\renewcommand{\refname}{TÀI LIỆU THAM KHẢO}
+\nocite{*}
 \bibliographystyle{IEEEtran}
 \bibliography{references}
 
-\appendix
-\input{sections/appendix-tasks}
-
+%----------- Phân công công việc ---------
+\clearpage
+\input{appendix_tasks}
 \end{document}

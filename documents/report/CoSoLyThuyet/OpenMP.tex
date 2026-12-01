@@ -1,0 +1,79 @@
+\subsection{OpenMP}
+
+\textbf{OpenMP} (Open Multi-Processing) \cite{openmp52} là chuẩn giao diện lập trình ứng dụng (API) hỗ trợ lập trình song song trên kiến trúc bộ nhớ chung (shared-memory) cho các ngôn ngữ C, C++ và Fortran thông qua hệ thống chỉ thị biên dịch (compiler directives), thư viện hàm thời gian chạy (runtime routines) và biến môi trường.
+
+\subsubsection{Mô hình thực thi Fork–Join}
+
+OpenMP vận hành theo mô hình Fork–Join:
+
+\begin{itemize}
+    \item \textbf{Bắt đầu (Sequential region):} Chương trình khởi chạy dưới dạng một luồng đơn duy nhất gọi là \textbf{luồng chính} \textit{(initial/master thread)}.
+    \item \textbf{Phân nhánh (Fork):} Khi gặp chỉ thị vùng song song (#pragma omp parallel), luồng chính tạo ra (hoặc đánh thức từ thread pool) một nhóm các luồng thực thi (team of threads). Các luồng trong nhóm thực thi đồng thời khối lệnh bên trong vùng song song và cùng truy cập chung không gian địa chỉ bộ nhớ (các biến khai báo ngoài vùng song song mặc định được chia sẻ — shared, trong khi các biến khai báo cục bộ bên trong là riêng biệt — private).
+    \item \textbf{Hợp nhất (Join):} Tại cuối vùng song song, tồn tại một rào cản đồng bộ ngầm định (implicit barrier). Tất cả các luồng phải hoàn thành công việc và chờ nhau tại điểm này trước khi nhóm luồng thu gọn lại và chỉ luồng chính tiếp tục thực thi đoạn mã tuần tự kế tiếp.
+\end{itemize}
+
+        \begin{figure}[H] % [h] nghĩa là here (cố gắng đặt ảnh ngay tại chỗ này)
+            \centering % Căn giữa ảnh
+            \includegraphics[width=0.8\textwidth]{images/fork-join.jpg} % Thay tên file ảnh của bạn vào đây
+            \caption{Mô hình thực thi Fork-Join} % Dòng chữ bên dưới ảnh
+            \label{fig:ten_nhan} % Nhãn để trích dẫn chéo sau này
+        \end{figure}
+
+Mỗi lượt quét cơ sở dữ liệu thứ $k$ của thuật toán Apriori tương ứng với một chu kỳ fork–join: bước sinh ứng viên apriori-gen và lọc $L_k$ chạy tuần tự trên luồng chính (hoặc song song hóa cục bộ), còn vòng lặp duyệt giao dịch hoặc duyệt ứng viên để đếm độ hỗ trợ được thực thi trong vùng song song.
+
+\subsubsection{Các cấu trúc OpenMP tiêu biểu trong song song hóa Apriori}
+
+{
+\renewcommand{\arraystretch}{1.25}
+% Tổng độ rộng 3 cột: 0.22 + 0.27 + 0.51 = 1.00\textwidth
+% Trừ bớt 6\tabcolsep (2 bên cho mỗi cột) để không bị tràn lề phải
+\begin{longtable}{
+    >{\raggedright\arraybackslash}p{\dimexpr 0.22\textwidth - 2\tabcolsep\relax}
+    >{\raggedright\arraybackslash}p{\dimexpr 0.27\textwidth - 2\tabcolsep\relax}
+    >{\raggedright\arraybackslash}p{\dimexpr 0.51\textwidth - 2\tabcolsep\relax}
+}
+    \caption{Các cấu trúc OpenMP tiêu biểu trong song song hóa thuật toán Apriori}
+    \label{tab:openmp-apriori} \\
+    \toprule
+    \textbf{Directive / Clause} & \textbf{Cú pháp tiêu biểu} & \textbf{Cơ chế hoạt động và vai trò trong Apriori} \\
+    \midrule
+    \endfirsthead
+
+    \multicolumn{3}{l}{\textit{\tablename\ \thetable{} -- Tiếp theo trang trước}} \\
+    \toprule
+    \textbf{Chỉ thị / Mệnh đề} & \textbf{Cú pháp tiêu biểu} & \textbf{Cơ chế hoạt động và vai trò trong Apriori} \\
+    \midrule
+    \endhead
+
+    \midrule
+    \multicolumn{3}{r}{\textit{Tiếp theo ở trang sau...}} \\
+    \endfoot
+
+    \bottomrule
+    \endlastfoot
+
+    \texttt{\#pragma omp parallel for} &
+    \texttt{\#pragma omp parallel for}\par
+    \texttt{\#pragma omp parallel for schedule(...)} &
+    Chỉ thị kết hợp vừa mở vùng song song, vừa chia tự động các vòng lặp độc lập của vòng \texttt{for} cho các luồng trong nhóm thực thi. Dùng để phân chia tập giao dịch $D$ (trong Count Distribution) hoặc tập ứng viên $C_k$ (trong Data Distribution) cho các luồng xử lý đồng thời. \\
+    \midrule
+    \texttt{reduction} &
+    \texttt{reduction\allowbreak(+:count\_array[:M])} hoặc biến vô hướng &
+    Tạo một bản sao cục bộ (\textit{private copy}) của biến/mảng cho mỗi luồng, khởi tạo theo phần tử trung hòa của phép toán (ví dụ $0$ với phép $+$). Mỗi luồng cộng dồn độc lập trên bản sao riêng trong suốt vòng lặp và chỉ cộng hợp nhất về biến gốc tại cuối vùng song song, loại bỏ xung đột ghi đồng thời. \\
+    \midrule
+    \texttt{\#pragma omp atomic} &
+    \texttt{\#pragma omp atomic}\par
+    \texttt{cand\_count[idx]++;} &
+    Đảm bảo thao tác đọc--sửa--ghi (\textit{read-modify-write}) trên một ô nhớ đơn lẻ diễn ra nguyên tử ở mức phần cứng, ngăn hai luồng ghi đè kết quả của nhau khi cùng cập nhật trực tiếp một biến đếm chung mà không tốn chi phí khóa nặng như \texttt{critical}. \\
+    \midrule
+    \texttt{schedule} &
+    \texttt{schedule(static)}\par
+    \texttt{schedule(dynamic, chunk)}\par
+    \texttt{schedule(guided)} &
+    Quy định cách phân phối các lần lặp (\textit{iterations}) của vòng \texttt{for} cho các luồng:\par
+    \textbullet\ \textbf{static:} Chia đều các khối lặp liên tiếp trước khi chạy; chi phí lập lịch thấp nhất nhưng dễ mất cân bằng nếu thời gian xử lý mỗi vòng lặp chênh lệch.\par
+    \textbullet\ \textbf{dynamic:} Cấp phát từng gói nhỏ (\textit{chunk}) cho luồng nào vừa rảnh; thích hợp khi độ dài các giao dịch không đồng đều.\par
+    \textbullet\ \textbf{guided:} Kích thước gói cấp phát giảm dần theo hàm mũ về mức tối thiểu, giúp cân bằng giữa chi phí lập lịch và độ đồng đều tải. \\
+\end{longtable}
+
+}

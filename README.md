@@ -18,11 +18,7 @@
 
 ```
 project/
-├── README.md               Tài liệu này
 ├── CMakeLists.txt          Cấu hình build (CMake)
-├── .clang-format           Quy ước định dạng code C++ chung của nhóm
-├── .gitignore, .gitattributes
-│
 ├── src/                    Mã nguồn C++17 + OpenMP
 │   ├── main.cpp              Giao diện dòng lệnh: đọc tham số, in kết quả
 │   ├── apriori.hpp/.cpp      Điều phối thuật toán: pass 1, mã hoá lại item, vòng lặp theo k
@@ -34,22 +30,29 @@ project/
 │   └── types.hpp             Kiểu dữ liệu dùng chung
 ├── tests/                  Kiểm thử tính đúng (so với brute force)
 ├── data/
-│   ├── sample/               Dữ liệu nhỏ dùng cho test (được commit)
-│   └── raw/                  Bộ dữ liệu benchmark (tải bằng script, KHÔNG commit)
-├── scripts/                Python: tải dữ liệu, chạy benchmark, vẽ biểu đồ
-├── results/                File CSV kết quả đo (được commit, dùng cho báo cáo)
-├── documents/
-│   ├── assets/               Logo dùng chung cho báo cáo và slide
-│   ├── report/               Báo cáo LaTeX: main.tex, sections/, figures/, references.bib
-│   └── slides/               Slide thuyết trình (Beamer)
-└── build/                  Thư mục build do CMake tạo (KHÔNG commit)
+│   ├── sample/               Dữ liệu nhỏ dùng cho kiểm thử
+│   └── raw/                  Bộ dữ liệu benchmark (tải bằng script)
+├── scripts/                Python: tải dữ liệu, chạy benchmark, tổng hợp và vẽ biểu đồ
+├── results/                Số liệu đo trên 4 máy và bảng tổng hợp
+└── documents/
+    ├── report/               Báo cáo (TTSS_report-2.pdf) và các hình (figures/)
+    ├── slides/               Slide thuyết trình (Beamer)
+    └── assets/               Logo
 ```
 
-Nguyên tắc: **code** ở `src/` và `tests/`, **dữ liệu** ở `data/`, **công cụ đo** ở `scripts/`,
-**số liệu đo** ở `results/`, **văn bản** ở `documents/`. Hình trong báo cáo được sinh
-tự động từ `results/` vào `documents/report/figures/`, không vẽ tay.
+## Yêu cầu
 
-## Bắt đầu nhanh
+| Thành phần | Phiên bản | Ghi chú |
+|---|---|---|
+| Trình biên dịch C++17 có OpenMP ≥ 3.0 | GCC ≥ 9 | Windows: GCC của [MSYS2](https://www.msys2.org/) (UCRT64). macOS: `brew install gcc` rồi thêm `-DCMAKE_CXX_COMPILER=g++-NN` (NN là phiên bản đã cài), vì AppleClang không có OpenMP. MSVC chỉ hỗ trợ OpenMP 2.0. |
+| CMake | ≥ 3.16 | |
+| Python | ≥ 3.9 | `pandas`, `matplotlib` cho các script benchmark và vẽ hình |
+| LaTeX | TeX Live / MiKTeX | Chỉ cần để biên dịch slide (`pdflatex`, gói `vntex`) |
+
+Trên Windows, khi chạy `apriori.exe` ngoài terminal MSYS2, thư mục `C:\msys64\ucrt64\bin`
+phải có trong `PATH` (để tìm `libgomp-1.dll`).
+
+## Build và chạy
 
 ```bash
 # 1. Build
@@ -67,18 +70,6 @@ python scripts/download_datasets.py
 build/bin/apriori -i data/raw/chess.dat -s 0.8 -a cd -t 8
 ```
 
-## Yêu cầu
-
-| Thành phần | Phiên bản | Ghi chú |
-|---|---|---|
-| Trình biên dịch C++17 có OpenMP ≥ 3.0 | GCC ≥ 9 | Windows: GCC của [MSYS2](https://www.msys2.org/) (UCRT64). macOS: `brew install gcc` rồi thêm `-DCMAKE_CXX_COMPILER=g++-NN` (NN là phiên bản đã cài) (AppleClang không có OpenMP). MSVC chỉ có OpenMP 2.0 nên không khuyến khích. |
-| CMake | ≥ 3.16 | |
-| Python | ≥ 3.9 | `pandas`, `matplotlib` cho script benchmark và vẽ hình |
-| LaTeX | TeX Live / MiKTeX | `pdflatex` + `bibtex`, gói `vntex` cho tiếng Việt (Overleaf cũng được) |
-
-Trên Windows, khi chạy `apriori.exe` ngoài terminal MSYS2, thư mục `C:\msys64\ucrt64\bin`
-phải có trong `PATH` (để tìm `libgomp-1.dll`).
-
 ## Cách dùng chương trình
 
 ```
@@ -91,12 +82,12 @@ apriori -i FILE (-s FRACTION | -c COUNT) [-a seq|cd|dd|atomic] [-t N]
 | `-i FILE` | File giao dịch định dạng FIMI: mỗi dòng một giao dịch, các item là số nguyên cách nhau bởi dấu cách |
 | `-s X` | Ngưỡng support tương đối, `0 < X ≤ 1` (ví dụ `0.8` = 80% số giao dịch) |
 | `-c N` | Ngưỡng support tuyệt đối (số giao dịch) |
-| `-a NAME` | Chiến lược: `seq`, `cd` (mặc định), `dd`, `atomic` (xem bên dưới) |
+| `-a NAME` | Chiến lược: `seq`, `cd` (mặc định), `dd`, `atomic` |
 | `-t N` | Số luồng OpenMP (mặc định: tất cả) |
 | `--schedule S` | Kiểu chia vòng lặp qua giao dịch cho `cd`/`atomic`: `static`, `dynamic`, `guided`, có thể kèm `,chunk`. Mặc định `dynamic,64`, hoặc lấy từ biến môi trường `OMP_SCHEDULE` |
 | `-k K` | Chỉ tìm tập phổ biến có tối đa K phần tử |
 | `-o FILE` | Ghi các tập phổ biến ra file (`-` = màn hình), mỗi dòng: `item item ... (support)` |
-| `--json` | In thống kê dạng JSON một dòng (script benchmark dùng chế độ này) |
+| `--json` | In thống kê dạng JSON một dòng (dùng cho script benchmark) |
 
 Ví dụ (CPU i7-11800H):
 
@@ -124,7 +115,7 @@ Time (s)     : load 0.0015 | preprocess 0.0004 | mining total 0.0249
 
 Mỗi vòng lặp k của Apriori gồm: sinh ứng viên `C_k` từ `L_{k-1}` (join + prune), dựng trie
 chứa `C_k`, quét cơ sở dữ liệu để đếm support, rồi lọc ra `L_k`. Bước **đếm support** chiếm
-khoảng 95% thời gian, nên các chiến lược khác nhau ở bước này
+88–99% thời gian, nên các chiến lược khác nhau ở bước này
 (dựa trên Agrawal & Shafer [3], chuyển sang bộ nhớ dùng chung):
 
 | `-a` | Tên | Chia công việc | Mảng đếm | Đồng bộ | Bộ nhớ phụ |
@@ -136,10 +127,9 @@ khoảng 95% thời gian, nên các chiến lược khác nhau ở bước này
 
 Các phần khác cũng được song song hoá: đếm item ở pass 1 (kiểu CD), mã hoá lại giao dịch, sinh
 ứng viên (chia động theo khối nhỏ, mỗi khối một buffer riêng rồi ghép theo thứ tự để giữ `C_k`
-được sắp xếp). Phần còn **tuần tự** (dựng trie, lọc `L_k`, prefix sum) là phần Amdahl cần
-phân tích trong báo cáo.
+được sắp xếp). Phần còn tuần tự là dựng trie, lọc `L_k` và prefix sum.
 
-Một số chi tiết cài đặt đáng chú ý (nên đưa vào báo cáo):
+Chi tiết cài đặt:
 
 - Item được mã hoá lại thành `0..|L1|-1` theo support **tăng dần**; giao dịch lưu dạng CSR.
 - Trie lưu phẳng theo từng mức; duyệt giao dịch bằng cách trộn (merge) với danh sách con đã
@@ -155,56 +145,54 @@ Một số chi tiết cài đặt đáng chú ý (nên đưa vào báo cáo):
 # Chạy thử nhanh toàn bộ quy trình (~1 phút)
 python scripts/run_benchmark.py --quick
 
-# Thí nghiệm đầy đủ: 5 bộ dữ liệu x 4 chiến lược x {1,2,4,8,16} luồng x 3 lần lặp
+# Thí nghiệm đầy đủ: 5 bộ dữ liệu x 4 chiến lược x {1, 2, 4, ...} luồng x 3 lần lặp
 python scripts/run_benchmark.py            # -> results/bench_<ngày>_<giờ>.csv
 
 # Tuỳ chỉnh
 python scripts/run_benchmark.py -d chess:0.6 accidents:0.5 -a seq cd -t 1 2 4 8 -r 5
 
-# Vẽ hình speedup/efficiency vào documents/report/figures/ và tạo bảng tóm tắt
+# Vẽ speedup/efficiency của một file kết quả
 python scripts/plot_results.py results/bench_<ngày>_<giờ>.csv
 ```
 
-Mẹo để số đo ổn định: cắm sạc và để chế độ *Best performance*, tắt các ứng dụng nặng, chạy
-ít nhất 3 lần (script lấy trung vị). Nếu số luồng vượt số nhân vật lý (hyper-threading),
-hãy ghi chú điều này khi phân tích kết quả.
+Thí nghiệm được chạy trên 4 máy, mỗi cấu hình lặp 35 lần (M4: 129 lần). Bảng tổng hợp và hình
+so sánh các máy được sinh bằng:
 
-Các thí nghiệm gợi ý cho báo cáo: so sánh 3 chiến lược; ảnh hưởng của `--schedule`;
-ảnh hưởng của `minsup` lên speedup; dữ liệu dày (chess, accidents) và thưa (T40I10D100K,
-kosarak); tỉ lệ thời gian sinh ứng viên / đếm (cột `time_gen`, `time_count` trong CSV).
+```bash
+python scripts/compare_machines.py \
+    M1=results/bench_35runs.csv M2=results/bench_20261130_015810.csv \
+    M3=results/bench_x35.csv "M4=results/all_3-45_run/consummer/run_*/*.csv" \
+    --physical M1=2 M2=8 M3=8 M4=4
+
+python scripts/plot_machines.py \
+    M1=results/bench_35runs.csv M2=results/bench_20261130_015810.csv \
+    M3=results/bench_x35.csv "M4=results/all_3-45_run/consummer/run_*/*.csv" \
+    --physical M1=2 M2=8 M3=8 M4=4 \
+    --names M1=i5-6300U "M2=Ryzen 7 8840HS" M3=i7-11800H "M4=Ryzen 5 7235HS"
+```
+
+Speedup tốt nhất của chiến lược CD (trung bình nhân qua 5 bộ dữ liệu):
+
+| Máy | CPU | Số luồng | Speedup |
+|---|---|---|---|
+| M1 | Intel Core i5-6300U (2 nhân / 4 luồng) | 4 | 2,3× |
+| M2 | AMD Ryzen 7 8840HS (8 nhân / 16 luồng) | 16 | 4,6× |
+| M3 | Intel Core i7-11800H (8 nhân / 16 luồng) | 16 | 7,8× |
+| M4 | AMD Ryzen 5 7235HS (4 nhân / 8 luồng) | 8 | 4,2× |
+
+Phân tích chi tiết nằm trong [results/summary_4_machines.md](results/summary_4_machines.md) và
+báo cáo.
 
 ## Báo cáo và slide
 
-```bash
-cd documents/report && latexmk -pdf main.tex     # -> main.pdf
-cd documents/slides && latexmk -pdf main.tex
-```
+- Báo cáo: [documents/report/TTSS_report-2.pdf](documents/report/TTSS_report-2.pdf)
+- Slide: [documents/slides/main.pdf](documents/slides/main.pdf). Biên dịch lại bằng
 
-Mỗi chương là một file trong `documents/report/sections/`, nên các thành viên có thể viết song
-song mà ít bị xung đột khi merge. Mỗi file có sẵn phần gợi ý nội dung trong comment và các chỗ
-cần viết được đánh dấu `\todo{...}` (hiện chữ đỏ trong PDF).
+  ```bash
+  cd documents/slides && latexmk -pdf main.tex
+  ```
 
-## Kế hoạch công việc (đề xuất)
-
-| # | Hạng mục | Thư mục | Phụ trách |
-|---|---|---|---|
-| 1 | Đọc hiểu, hoàn thiện và tối ưu cài đặt (ví dụ: cắt tỉa giao dịch theo từng mức, dựng trie song song) | `src/`, `tests/` | |
-| 2 | Chạy thực nghiệm trên ít nhất 2 máy, thí nghiệm `schedule` và `minsup` | `scripts/`, `results/` | |
-| 3 | Báo cáo chương 1–2: giới thiệu, cơ sở lý thuyết, ví dụ chạy tay | `documents/report/sections/01,02` | |
-| 4 | Báo cáo chương 3–4: phân tích song song hoá, cài đặt OpenMP | `documents/report/sections/03,04` | |
-| 5 | Báo cáo chương 5–6: thực nghiệm, thảo luận, kết luận | `documents/report/sections/05,06` | |
-| 6 | Slide thuyết trình | `documents/slides/` | |
-
-## Quy ước làm việc nhóm
-
-- Nhánh `main` luôn build được và qua test. Mỗi người làm trên nhánh riêng
-  (ví dụ `minh/parallel-trie`, `mai/report-ch2`) rồi tạo pull request.
-- Trước khi push code: `cmake --build build && ctest --test-dir build`.
-- Định dạng code theo `.clang-format` (VS Code: Shift+Alt+F).
-- Không commit: `build/`, `data/raw/`, file PDF biên dịch, file phụ của LaTeX (đã có trong
-  `.gitignore`). Có commit: CSV trong `results/` và hình trong `documents/report/figures/`
-  dùng cho báo cáo.
-- Ghi kết quả của mỗi máy vào một file CSV riêng; cột `cpu` trong CSV cho biết máy nào.
+  Hình trong slide lấy từ `documents/report/figures/`.
 
 ## Tài liệu tham khảo
 

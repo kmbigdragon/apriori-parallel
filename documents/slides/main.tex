@@ -1,6 +1,7 @@
-% Slide thuyết trình — cùng bảng màu với slide giữa kỳ.
-% Biên dịch: latexmk -pdf main.tex
-\documentclass[10pt, xcolor=table]{beamer}
+% Slide thuyết trình cuối kỳ — bám theo báo cáo TTSS_report-2.pdf (cùng cấu trúc chương và số liệu).
+% Biên dịch: latexmk -pdf main.tex   (hoặc pdflatex main.tex hai lần)
+% Hình lấy từ ../report/figures/, sinh bằng scripts/plot_machines.py.
+\documentclass[10pt, xcolor=table, aspectratio=169]{beamer}
 \usepackage[T1, T5]{fontenc}
 \usepackage[utf8]{inputenc}
 \usepackage[vietnamese]{babel}
@@ -8,8 +9,12 @@
 \usepackage{graphicx}
 \graphicspath{{../report/figures/}{../assets/}}
 \usepackage{booktabs}
+\usepackage{array}
 \usepackage{amsmath, amssymb}
 \usepackage{listings}
+\usepackage[noend]{algpseudocode}
+\usepackage{tikz}
+\usetikzlibrary{positioning, arrows.meta, babel}
 
 \usetheme{CambridgeUS}
 \usecolortheme{dolphin}
@@ -26,13 +31,24 @@
 \setbeamercolor{block body}{bg=myNewColorC!5, fg=black}
 \usefonttheme{professionalfonts}
 \setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{bibliography item}[text]
 
 \lstset{language=C++, basicstyle=\ttfamily\scriptsize, keywordstyle=\color{myNewColorA}\bfseries,
-        commentstyle=\color{black!55}\itshape, columns=fullflexible, texcl=true,
-        frame=single, rulecolor=\color{myNewColorC}}
+        commentstyle=\color{black!55}\itshape, columns=fullflexible, keepspaces=true,
+        showstringspaces=false, texcl=true, frame=single, rulecolor=\color{myNewColorC},
+        morekeywords={pragma, omp, parallel, for, schedule, atomic, update, num_threads}}
 
-\title[Apriori song song với OpenMP]{Song song hoá thuật toán Apriori\\khai phá tập phổ biến với OpenMP}
-\subtitle{Parallelizing the Apriori Algorithm for Frequent Itemset Mining using OpenMP}
+% Ký hiệu
+\newcommand{\supp}{\operatorname{supp}}
+\newcommand{\minsup}{\mathit{minsup}}
+\newcommand{\tms}{\ensuremath{\times}}
+\newcommand{\hl}[1]{\textcolor{myNewColorA}{\textbf{#1}}}
+\newcommand{\grey}[1]{\textcolor{black!40}{#1}}
+\newcommand{\src}[1]{{\scriptsize\textcolor{black!55}{#1}}}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+\title[Apriori song song bằng OpenMP]{Song song hóa thuật toán Apriori\\khai phá tập phổ biến bằng OpenMP}
+\subtitle{Mã học phần: MAT3148 \quad--\quad Giảng viên: TS. Nguyễn Hải Vinh}
 \author[Nhóm Minh -- Mai -- Nam -- Trang]{Trần Đăng Quang Minh \and Nguyễn Thị Thanh Mai \and
         Nguyễn Xuân Nam \and Nguyễn Thị Hiền Trang}
 \institute[HUS]{Trường Đại học Khoa học Tự nhiên, ĐHQG Hà Nội\\Khoa Toán -- Cơ -- Tin học}
@@ -49,35 +65,921 @@
   \tableofcontents
 \end{frame}
 
-\section{Bài toán và thuật toán Apriori}
-\begin{frame}{Khai phá tập phổ biến}
-  % TODO
+% =====================================================================
+\section{Tổng quan đề tài}
+
+\begin{frame}{Lí do chọn đề tài và mục tiêu}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \begin{block}{Lí do chọn đề tài}
+        \begin{itemize}
+          \item Khai phá luật kết hợp giúp tìm các nhóm mặt hàng hay xuất hiện cùng nhau trong
+                dữ liệu giao dịch; bước quan trọng nhất là \hl{tìm tập phổ biến}.
+          \item Apriori tuần tự phải quét CSDL nhiều lần và sinh nhiều ứng viên, nên chạy chậm khi
+                dữ liệu lớn hoặc $\minsup$ thấp.
+          \item CPU đa nhân đã phổ biến, và OpenMP cho phép song song hóa chương trình mà không
+                phải sửa nhiều mã nguồn.
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{block}{Mục tiêu}
+        \begin{itemize}
+          \item Cài đặt bản \textbf{tuần tự} để làm mốc so sánh về kết quả và thời gian chạy.
+          \item Cài đặt các phiên bản \textbf{song song} bằng OpenMP: Count Distribution, Data
+                Distribution và Atomic (để so sánh); kết quả phải trùng khớp với bản tuần tự.
+          \item \textbf{Đánh giá} mức tăng tốc và hiệu suất khi thay đổi số luồng, bộ dữ liệu và
+                máy chạy.
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+
+  \vspace{4mm}
+  \src{Phạm vi: chương trình tìm tất cả tập phổ biến cùng support của chúng; đề tài không làm bước
+  sinh luật kết hợp.}
+\end{frame}
+
+% =====================================================================
+\section{Cơ sở lý thuyết}
+
+\begin{frame}{Bài toán khai phá tập phổ biến}
   \begin{itemize}
-    \item Định nghĩa support, tập phổ biến
-    \item Tính chất Apriori và apriori-gen (join + prune)
+    \item CSDL giao dịch $D = \{T_1, \dots, T_N\}$, mỗi giao dịch $T_j \subseteq I = \{i_1, \dots,
+          i_m\}$ (tập các item).
+    \item Độ hỗ trợ (support) của tập mục $X \subseteq I$ là số giao dịch chứa $X$:
+      \[ \supp(X) = \bigl|\{\, T_j \in D : X \subseteq T_j \,\}\bigr| \]
+    \item $X$ là \hl{tập phổ biến} nếu $\supp(X) \ge \minsup\_count = \lceil \minsup \cdot N
+          \rceil$.
+    \item Bài toán khai phá luật kết hợp gồm hai bước: (1) tìm tập phổ biến;
+          (2) sinh luật $X \Rightarrow Y$ với
+          $\operatorname{conf} = \supp(X \cup Y)/\supp(X)$. Bước (2) không cần quét lại $D$,
+          nên bước (1) tốn kém hơn nhiều.
+  \end{itemize}
+
+  \vspace{2mm}
+  \begin{block}{Khó khăn}
+    Không gian tìm kiếm có $2^m - 1$ tập con; riêng bộ chess ($m = 75$) đã có khoảng
+    $3{,}8 \cdot 10^{22}$ tập. Khi CSDL lớn hoặc $\minsup$ thấp, số ứng viên và chi phí đếm support
+    tăng rất nhanh, vì vậy cần cắt tỉa không gian tìm kiếm và song song hóa.
+  \end{block}
+\end{frame}
+
+\begin{frame}{Thuật toán Apriori}
+  \begin{columns}[T]
+    \begin{column}{0.44\textwidth}
+      \textbf{Tính chất Apriori} (phản đơn điệu)
+      \[ X \subseteq Y \;\Rightarrow\; \supp(X) \ge \supp(Y) \]
+      Nếu $X$ không phổ biến thì mọi tập cha của $X$ cũng không phổ biến, nên có thể loại ngay
+      mà không cần đếm.
+
+      \vspace{3mm}
+      \textbf{Duyệt theo chiều rộng}, mỗi lượt $k$:
+      \begin{enumerate}
+        \item sinh ứng viên $C_k$ từ $L_{k-1}$ (\textsc{apriori-gen});
+        \item quét CSDL, đếm support của $C_k$;
+        \item giữ lại $L_k$ gồm các ứng viên đạt ngưỡng.
+      \end{enumerate}
+      Số lượt quét CSDL bằng số phần tử của tập phổ biến dài nhất.
+    \end{column}
+    \begin{column}{0.53\textwidth}
+      \small
+      \begin{algorithmic}[1]
+        \State $L_1 \gets$ các item phổ biến \Comment{lượt quét 1}
+        \For{$k \gets 2$; $L_{k-1} \neq \emptyset$; $k \gets k + 1$}
+          \State $C_k \gets \textsc{apriori-gen}(L_{k-1})$
+          \ForAll{$T \in D$} \Comment{lượt quét $k$}
+            \ForAll{$c \in C_k$, $c \subseteq T$}
+              \State $c.\mathit{count} \gets c.\mathit{count} + 1$
+            \EndFor
+          \EndFor
+          \State $L_k \gets \{\, c \in C_k : c.\mathit{count} \ge \minsup\_count \,\}$
+        \EndFor
+        \State \Return $\bigcup_k L_k$
+      \end{algorithmic}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Sinh ứng viên \textsc{apriori-gen}: join và prune}
+  \begin{itemize}
+    \item \textbf{Join.} Hai tập $p, q \in L_{k-1}$ trùng nhau ở $k-2$ item đầu và
+          $p_{k-1} < q_{k-1}$ được ghép thành
+          \[ c = \{p_1, \dots, p_{k-2}, p_{k-1}, q_{k-1}\} \]
+          Vì các item đã được sắp theo thứ tự từ điển, mỗi ứng viên chỉ được sinh ra một lần.
+    \item \textbf{Prune.} Bỏ $c$ nếu có một tập con $s \subset c$, $|s| = k-1$, mà
+          $s \notin L_{k-1}$ (theo tính chất Apriori).
+  \end{itemize}
+
+  \vspace{3mm}
+  \begin{block}{Ví dụ}
+    $L_3 = \{123,\ 124,\ 134,\ 135,\ 234\}$\\[2pt]
+    Join: $123 + 124 \to 1234$,\quad $134 + 135 \to 1345$\\[2pt]
+    Prune: $1345$ có tập con $145 \notin L_3$ nên bị loại \quad$\Rightarrow$\quad $C_4 = \{1234\}$
+  \end{block}
+\end{frame}
+
+\begin{frame}{Ví dụ: CSDL 4 giao dịch, $\minsup\_count = 2$}
+  \centering
+  \renewcommand{\arraystretch}{1.15}
+  \begin{tabular}{@{}lc@{\hspace{8mm}}lc@{\hspace{8mm}}lc@{\hspace{8mm}}lc@{}}
+    \toprule
+    \multicolumn{2}{@{}l}{$D$} & \multicolumn{2}{l}{$C_1$} & \multicolumn{2}{l}{$C_2$} &
+    \multicolumn{2}{l@{}}{$C_3$} \\
+    \midrule
+    $T_1$ & 1 3 4   & \{1\} & 2         & \grey{\{1,2\}} & \grey{1} & \{2,3,5\} & 2 \\
+    $T_2$ & 2 3 5   & \{2\} & 3         & \{1,3\}       & 2       &           &   \\
+    $T_3$ & 1 2 3 5 & \{3\} & 3         & \grey{\{1,5\}} & \grey{1} &           &   \\
+    $T_4$ & 2 5     & \grey{\{4\}} & \grey{1} & \{2,3\}  & 2       &           &   \\
+          &         & \{5\} & 3         & \{2,5\}       & 3       &           &   \\
+          &         &       &           & \{3,5\}       & 2       &           &   \\
+    \bottomrule
+  \end{tabular}
+
+  \vspace{5mm}
+  \raggedright
+  \begin{itemize}
+    \item $C_3$: chỉ có $\{2,3\}$ và $\{2,5\}$ ghép được với nhau, tạo thành $\{2,3,5\}$. Mọi tập
+          con 2 phần tử của nó đều thuộc $L_2$ nên ứng viên này được giữ lại.
+    \item Kết quả: $4 + 4 + 1 = 9$ tập phổ biến sau 3 lượt quét. Nhóm dùng lại ví dụ này trong
+          bộ kiểm thử.
+  \end{itemize}
+  \src{Chữ xám: không phổ biến.}
+\end{frame}
+
+\begin{frame}{OpenMP và mô hình Fork--Join}
+  \begin{columns}[T]
+    \begin{column}{0.47\textwidth}
+      OpenMP là chuẩn lập trình song song trên \textbf{bộ nhớ chung} cho C/C++/Fortran, sử dụng
+      chỉ thị biên dịch, hàm thư viện và biến môi trường.
+
+      \vspace{3mm}
+      \centering
+      \begin{tikzpicture}[>=Stealth, x=1cm, y=0.42cm]
+        \foreach \x/\w in {1/fork, 2.9/join, 3.8/fork, 5.7/join} {
+          \fill[myNewColorC!70] (\x, -2) rectangle ++(0.22, 4);
+          \node[font=\scriptsize, above] at (\x + 0.11, 2) {\w};
+        }
+        \draw[->, thick] (0.1, 0) -- (1, 0);
+        \draw[->, thick] (3.12, 0) -- (3.8, 0);
+        \draw[->, thick] (5.92, 0) -- (6.5, 0);
+        \foreach \y in {-1.5, -0.5, 0.5, 1.5} {
+          \draw[->, myNewColorA] (1.22, \y) -- (2.9, \y);
+          \draw[->, myNewColorA] (4.02, \y) -- (5.7, \y);
+        }
+        \node[font=\scriptsize, align=center] at (0.5, -2.9) {tuần\\tự};
+        \node[font=\scriptsize] at (2.06, -2.7) {song song};
+        \node[font=\scriptsize, align=center] at (3.46, -2.9) {tuần\\tự};
+        \node[font=\scriptsize] at (4.86, -2.7) {song song};
+      \end{tikzpicture}
+
+      \raggedright
+      \begin{itemize}\small
+        \item \textbf{Fork:} \texttt{\#pragma omp parallel} tạo một nhóm luồng dùng chung không
+              gian địa chỉ.
+        \item \textbf{Join:} cuối vùng song song có rào chắn ngầm định; sau đó chỉ luồng chính
+              chạy tiếp.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.5\textwidth}
+      \small
+      \renewcommand{\arraystretch}{1.25}
+      \begin{tabular}{@{}lL{4.6cm}@{}}
+        \toprule
+        Cấu trúc & Vai trò trong Apriori \\
+        \midrule
+        \texttt{parallel for} & chia vòng lặp cho các luồng: theo giao dịch hoặc theo ứng viên \\
+        \texttt{reduction}    & mỗi luồng cộng dồn trên bản sao riêng, gộp ở cuối vùng song song \\
+        \texttt{atomic}       & cập nhật nguyên tử một bộ đếm dùng chung, nhẹ hơn \texttt{critical} \\
+        \texttt{schedule}     & cách chia các lần lặp cho luồng: \texttt{static}, \texttt{dynamic},
+                                \texttt{guided} \\
+        \bottomrule
+      \end{tabular}
+
+      \vspace{4mm}
+      Mỗi lượt $k$ của Apriori ứng với một chu kỳ fork--join: vòng đếm support chạy trong vùng
+      song song, phần điều phối chạy trên luồng chính.
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% =====================================================================
+\section{Song song hóa thuật toán Apriori}
+
+\begin{frame}{Phân tích các thành phần của thuật toán}
+  \begin{columns}[T]
+    \begin{column}{0.52\textwidth}
+      \textbf{Có thể song song hóa}
+      \begin{itemize}
+        \item Đếm $L_1$: các giao dịch độc lập, chia theo khối giao dịch.
+        \item Sinh ứng viên: chia theo các tập cha trong $L_{k-1}$, vì $L_{k-1}$ chỉ được đọc.
+        \item \hl{Đếm support cho $C_k$}: bước nặng nhất, chia theo giao dịch hoặc theo ứng viên.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.44\textwidth}
+      \textbf{Còn tuần tự}
+      \begin{itemize}
+        \item Dựng cấu trúc cây/trie chứa $C_k$.
+        \item Lọc $L_k$ và điều phối vòng lặp giữa các lượt.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+
+  \vspace{3mm}
+  \begin{block}{Định luật Amdahl}
+    \begin{minipage}[c]{0.36\linewidth}
+      \[ S_{\max}(p) = \frac{1}{(1 - f) + f/p} \]
+    \end{minipage}\hfill
+    \begin{minipage}[c]{0.6\linewidth}
+      \raggedright
+      $f$: tỉ lệ thời gian song song hóa được, $p$: số luồng.
+      Trên chess, đếm support chiếm khoảng 95\% thời gian. Với $f = 0{,}95$, dùng 16 luồng chỉ
+      tăng tốc tối đa khoảng 9,1 lần, và dù bao nhiêu luồng cũng không vượt quá 20 lần.
+    \end{minipage}
+  \end{block}
+\end{frame}
+
+\begin{frame}{Ba chiến lược song song kinh điển}
+  \centering
+  \footnotesize
+  \renewcommand{\arraystretch}{1.35}
+  \begin{tabular}{@{}L{2.4cm}L{4.4cm}L{3.2cm}L{3.8cm}@{}}
+    \toprule
+    Chiến lược & Ý tưởng & Ưu điểm & Nhược điểm \\
+    \midrule
+    \hl{Count Distribution} & Chia CSDL cho các nút; mỗi nút giữ toàn bộ $C_k$, đếm trên phần dữ
+      liệu của mình rồi cộng dồn bộ đếm
+      & Các nút đếm độc lập; thường nhanh nhất
+      & Nút nào cũng giữ cả $C_k$; chi phí cộng dồn tăng theo $|C_k|$ và số nút \\
+    Data Distribution & Chia $C_k$ thành các phần rời nhau; mỗi nút đếm phần ứng viên của mình
+      trên \textbf{toàn bộ} giao dịch
+      & Tận dụng được bộ nhớ của mọi nút khi $|C_k|$ lớn
+      & Phải chuyển dữ liệu giao dịch qua lại giữa các nút ở mỗi lượt \\
+    Candidate Distribution & Chia $C_k$; mỗi nút chỉ nhận bản sao các giao dịch cần cho phần ứng
+      viên của mình
+      & Ít trao đổi dữ liệu, không cần cộng dồn
+      & Khó phân hoạch, dễ mất cân bằng tải \\
+    \bottomrule
+  \end{tabular}
+
+  \vspace{4mm}
+  \raggedright
+  Cả ba được thiết kế cho hệ \textbf{bộ nhớ phân tán} (shared-nothing), nơi chi phí lớn nhất là
+  truyền dữ liệu giữa các nút.
+\end{frame}
+
+\begin{frame}{Từ bộ nhớ phân tán sang bộ nhớ chung}
+  \centering
+  \small
+  \renewcommand{\arraystretch}{1.3}
+  \begin{tabular}{@{}L{2.6cm}L{5cm}L{5.6cm}@{}}
+    \toprule
+    & Bộ nhớ phân tán & Bộ nhớ chung (OpenMP) \\
+    \midrule
+    Truy cập dữ liệu & mỗi nút có bộ nhớ riêng, trao đổi qua thông điệp (MPI)
+                     & mọi luồng đọc chung một không gian địa chỉ \\
+    Chi phí chính    & băng thông và độ trễ mạng
+                     & đồng bộ (barrier, atomic, reduction), cache miss, false sharing \\
+    Dung lượng       & tổng bộ nhớ của mọi nút
+                     & giới hạn bởi RAM và cache của một máy \\
+    Cân bằng tải     & di chuyển công việc giữa các tiến trình tốn kém
+                     & dùng \texttt{schedule} của OpenMP, chi phí thấp \\
+    \bottomrule
+  \end{tabular}
+
+  \vspace{4mm}
+  \raggedright
+  \begin{block}{Lựa chọn của nhóm}
+    Nhóm không cài Candidate Distribution vì trên bộ nhớ chung, mọi luồng đều đọc được toàn bộ dữ
+    liệu nên không cần sao chép có chọn lọc. Thay vào đó, nhóm cài thêm bản \textbf{Atomic} để so
+    sánh.
+  \end{block}
+\end{frame}
+
+\begin{frame}{Ba chiến lược đếm support được cài đặt}
+  \centering
+  \small
+  \renewcommand{\arraystretch}{1.3}
+  \begin{tabular}{@{}lllll@{}}
+    \toprule
+    Chiến lược & Chia công việc & Mảng đếm & Đồng bộ & Bộ nhớ phụ \\
+    \midrule
+    CD     & giao dịch          & riêng mỗi luồng       & cộng dồn ở cuối   & $p \cdot |C_k|$ \\
+    DD     & ứng viên (cây con) & dùng chung, rời nhau  & không             & 0 \\
+    Atomic & giao dịch          & dùng chung            & \texttt{omp atomic} & 0 \\
+    \bottomrule
+  \end{tabular}
+
+  \vspace{5mm}
+  \raggedright
+  \begin{columns}[T]
+    \begin{column}{0.32\textwidth}
+      \textbf{CD}
+      \begin{itemize}\small
+        \item[+] Các luồng không tranh chấp khi đếm
+        \item[--] Tốn thêm bộ nhớ $p \cdot |C_k|$; bước cộng dồn chậm khi $|C_k|$ lớn
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.32\textwidth}
+      \textbf{DD}
+      \begin{itemize}\small
+        \item[+] Không cần đồng bộ, không tốn bộ nhớ phụ
+        \item[--] Mỗi luồng quét \hl{toàn bộ} CSDL; các cây con dễ lệch tải
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.32\textwidth}
+      \textbf{Atomic}
+      \begin{itemize}\small
+        \item[+] Đơn giản, không tốn bộ nhớ phụ
+        \item[--] Tranh chấp cache line khi nhiều luồng tăng cùng bộ đếm
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% =====================================================================
+\section{Cài đặt}
+
+\begin{frame}{Tổ chức chương trình và luồng xử lý}
+  \centering
+  \resizebox{\linewidth}{!}{%
+  \begin{tikzpicture}[node distance=4mm,
+      box/.style={draw, rounded corners=2pt, align=center, font=\small, minimum height=12mm,
+                  text width=21mm},
+      pbox/.style={box, fill=myNewColorC!35, draw=myNewColorA},
+      sbox/.style={box, fill=black!8, draw=black!50},
+      >={Stealth}]
+    \node[sbox] (load) {Đọc tệp\\FIMI $\to$ CSR};
+    \node[pbox, right=of load] (p1) {Lượt 1\\đếm item};
+    \node[pbox, right=of p1] (rec) {Mã hóa lại\\giao dịch};
+    \node[pbox, right=of rec] (gen) {apriori-gen\\$L_{k-1} \to C_k$};
+    \node[sbox, right=of gen] (trie) {Dựng trie\\từ $C_k$};
+    \node[pbox, right=of trie] (cnt) {Đếm support\\cd / dd / atomic};
+    \node[sbox, right=of cnt] (sel) {Lọc\\$L_k$};
+    \draw[->] (load) -- (p1);
+    \draw[->] (p1) -- (rec);
+    \draw[->] (rec) -- (gen);
+    \draw[->] (gen) -- (trie);
+    \draw[->] (trie) -- (cnt);
+    \draw[->] (cnt) -- (sel);
+    \draw[->] (sel.south) -- ++(0,-6mm) -| node[pos=0.25, below, font=\small] {$k \gets k + 1$}
+          (gen.south);
+  \end{tikzpicture}}
+  \src{Ô đỏ: chạy song song; ô xám: tuần tự. Thời gian đọc tệp được đo riêng, không tính vào thời
+  gian khai phá.}
+
+  \vspace{3mm}
+  \raggedright
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \textbf{Các mô-đun trong \texttt{src/}} (C++17)
+      \begin{itemize}\small
+        \item \texttt{dataset}: đọc tệp FIMI, lưu giao dịch dạng CSR
+        \item \texttt{candidate\_gen}: \textsc{apriori-gen} tuần tự và song song
+        \item \texttt{trie}: lưu $C_k$, tìm các ứng viên có trong một giao dịch
+        \item \texttt{counting}: 4 chiến lược \texttt{seq}, \texttt{cd}, \texttt{dd}, \texttt{atomic}
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.46\textwidth}
+      \vspace{4mm}
+      \begin{itemize}\small
+        \item \texttt{apriori}: vòng lặp chính qua các lượt, ghi lại thời gian từng lượt
+        \item \texttt{counting} được tách khỏi vòng lặp chính, nên muốn đổi chiến lược chỉ cần
+              tham số \texttt{-a}; mọi chiến lược chạy trên cùng một khung chương trình
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Biểu diễn dữ liệu}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \begin{itemize}
+        \item \textbf{Giao dịch dạng CSR}: mảng \texttt{items} nối liền mọi giao dịch, mảng
+              \texttt{offsets} gồm $n+1$ phần tử đánh dấu vị trí bắt đầu của từng giao dịch.
+              Dữ liệu nằm liền nhau nên tận dụng tốt cache; dữ liệu chỉ đọc nên các luồng truy
+              cập đồng thời mà không cần khóa.
+        \item \textbf{Đọc tệp FIMI}: dùng \texttt{fread} với bộ đệm 64 KiB; các item trong mỗi
+              giao dịch được sắp xếp và bỏ trùng lặp ngay khi đọc.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.46\textwidth}
+      \centering
+      \vspace{3mm}
+      \begin{tikzpicture}[cell/.style={draw=black!45, minimum width=4.4mm, minimum height=5mm,
+                                       inner sep=0pt, font=\small\ttfamily}]
+        \colorlet{ta}{myNewColorC!45}
+        \colorlet{tb}{black!10}
+        \foreach \v/\c [count=\i from 0] in {1/a,3/a,4/a,2/b,3/b,5/b,1/a,2/a,3/a,5/a,2/b,5/b}
+          \node[cell, fill=t\c] at (\i*0.44, 0) {\v};
+        \foreach \o in {0,3,6,10,12} {
+          \draw[->, myNewColorA] (\o*0.44 - 0.22, 0.85) -- (\o*0.44 - 0.22, 0.3);
+          \node[font=\scriptsize] at (\o*0.44 - 0.22, 1.05) {\o};
+        }
+        \node[left, font=\scriptsize\ttfamily] at (-0.3, 0) {items};
+        \node[left, font=\scriptsize\ttfamily] at (-0.3, 1.05) {offsets};
+      \end{tikzpicture}
+
+      \vspace{1mm}
+      \src{CSDL 4 giao dịch ở ví dụ trước dưới dạng CSR.}
+    \end{column}
+  \end{columns}
+
+  \vspace{4mm}
+  \begin{itemize}
+    \item \textbf{Mã hóa lại item} thành các số liên tiếp $0, \dots, N-1$ theo support tăng dần, để
+          giao dịch và ứng viên dùng chung một thứ tự và trie tra nút gốc trực tiếp bằng bảng.
+          Sau lượt 1, chỉ giữ các item phổ biến và bỏ các giao dịch còn ít hơn 2 item.
+    \item \textbf{Bảng itemset}: $L_k$ và $C_k$ được lưu trong một mảng phẳng, itemset thứ $i$
+          nằm ở đoạn $[ik, ik + k)$; các itemset được sắp theo thứ tự từ điển.
   \end{itemize}
 \end{frame}
 
-\section{Song song hoá}
-\begin{frame}{Count Distribution vs Data Distribution}
-  % TODO
+\begin{frame}{Đếm support bằng trie phẳng theo từng mức}
+  \begin{columns}[c]
+    \begin{column}{0.4\textwidth}
+      \centering
+      \begin{tikzpicture}[
+          level distance=12mm,
+          level 1/.style={sibling distance=19mm},
+          level 2/.style={sibling distance=7.5mm},
+          every node/.style={circle, draw=myNewColorA!70, minimum size=6mm, inner sep=0pt,
+                             font=\small},
+          hit/.style={fill=myNewColorC!70},
+          edge from parent/.style={draw=black!45}]
+        \node[draw=black!45] {}
+          child {node {1} child {node {2}} child {node {3}} child {node {5}}}
+          child {node[hit] {2} child {node[hit] {3}} child {node[hit] {5}}}
+          child {node[hit] {3} child {node[hit] {5}}};
+      \end{tikzpicture}
+
+      \vspace{2mm}
+      {\small $C_2 = \{12, 13, 15, 23, 25, 35\}$\\
+      Giao dịch $T = \{2,3,5\}$ tăng bộ đếm\\ của 3 lá: $23,\ 25,\ 35$}
+    \end{column}
+    \begin{column}{0.57\textwidth}
+      \begin{itemize}
+        \item Trie thay cho hash tree của Apriori gốc: mỗi giao dịch đi xuống cây và chỉ gặp các
+              ứng viên nằm trong nó.
+        \item Mỗi mức của cây được lưu bằng các mảng liền nhau thay cho con trỏ; lá thứ $i$ chính
+              là ứng viên thứ $i$ và bộ đếm thứ $i$.
+        \item Khi duyệt, giao dịch (đã sắp xếp) được trộn (\textbf{merge}) với danh sách nút con;
+              nếu hai dãy dài chênh lệch nhiều thì dùng \textbf{galloping search} (nhảy bước
+              $1, 2, 4, \dots$ rồi tìm nhị phân).
+        \item Các ứng viên dưới cùng một gốc nằm liền nhau, nên DD có thể chia việc theo đoạn nút
+              gốc $[lo, hi)$.
+      \end{itemize}
+    \end{column}
+  \end{columns}
 \end{frame}
 
-\section{Cài đặt với OpenMP}
-\begin{frame}{Các chỉ thị OpenMP đã dùng}
-  % TODO
+\begin{frame}[fragile]{Sinh ứng viên song song}
+  \begin{columns}[T]
+    \begin{column}{0.55\textwidth}
+\begin{lstlisting}
+const size_t chunk = 16;      // 16 parents per chunk
+#pragma omp parallel num_threads(threads)
+{
+  #pragma omp for schedule(dynamic, 1)
+  for (int64_t c = 0; c < num_chunks; ++c) {
+    local.clear();
+    for (size_t i = lo(c); i < hi(c); ++i)
+      extend(prev, i, end[i], local, cand, sub);
+    parts[c].assign(local.begin(), local.end());
+  }
+}
+// prefix sum -> offset[c], then a parallel copy
+// in chunk order, so the output stays sorted
+\end{lstlisting}
+    \end{column}
+    \begin{column}{0.42\textwidth}
+      \begin{itemize}\small
+        \item \textbf{Join}: các tập cùng tiền tố nằm liền nhau thành khối, nên ứng viên sinh ra
+              đã đúng thứ tự từ điển.
+        \item \textbf{Prune}: hai tập con bỏ đi item cuối hoặc áp cuối chính là $p$ và $q$, nên
+              chỉ cần kiểm tra $k-2$ tập con còn lại bằng tìm kiếm nhị phân.
+        \item \textbf{Tải không đều}: với $k = 2$, item đầu ghép được với $|L_1| - 1$ item, còn item
+              cuối không ghép được với item nào. Vì vậy chia thành các chunk 16 tập cha và phân
+              phối động.
+        \item Mỗi chunk ghi vào \texttt{parts[c]} đúng một lần để tránh false sharing; ghép các
+              chunk theo thứ tự nên $C_k$ giống hệt bản tuần tự.
+      \end{itemize}
+    \end{column}
+  \end{columns}
 \end{frame}
 
-\section{Thực nghiệm}
-\begin{frame}{Tăng tốc}
+\begin{frame}[fragile]{Count Distribution}
+  \begin{columns}[T]
+    \begin{column}{0.56\textwidth}
+\begin{lstlisting}
+#pragma omp parallel num_threads(threads)
+{
+  auto& mine = local[omp_get_thread_num()];
+  mine.assign(m, 0);         // first-touch
+  #pragma omp for schedule(runtime)   // dynamic,64
+  for (index_t t = 0; t < n; ++t)
+    trie.count(db.begin(t), db.length(t),
+               0, roots, inc_mine);
+  // implicit barrier
+  #pragma omp for schedule(static)
+  for (index_t c = 0; c < m; ++c) {
+    count_t sum = 0;
+    for (int p = 0; p < team; ++p)
+      sum += local[p][c];
+    counts[c] = sum;
+  }
+}
+\end{lstlisting}
+    \end{column}
+    \begin{column}{0.41\textwidth}
+      \begin{itemize}\small
+        \item \textbf{Giai đoạn đếm}: chia giao dịch cho các luồng; mỗi luồng chỉ ghi vào mảng
+              riêng \texttt{mine} nên không cần khóa hay atomic.
+        \item Rào chắn ngầm định cuối \texttt{omp for} bảo đảm mọi mảng riêng đã đếm xong.
+        \item \textbf{Giai đoạn cộng gộp}: chia theo ứng viên, mỗi chỉ số $c$ do đúng một luồng
+              cộng; mỗi luồng tốn $O(m)$.
+        \item Hai giai đoạn nằm chung một vùng \texttt{parallel} nên chỉ tạo nhóm luồng một lần.
+        \item Nhược điểm: tốn thêm khoảng $4 \cdot \mathit{team} \cdot m$ byte bộ nhớ.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}[fragile]{Data Distribution và Atomic}
+  \begin{columns}[T]
+    \begin{column}{0.49\textwidth}
+      \centering\textbf{Data Distribution}
+\begin{lstlisting}
+// root subtrees grouped into at most 8p
+// parts with similar candidate counts
+#pragma omp parallel for schedule(dynamic, 1)
+for (index_t p = 0; p < num_parts; ++p)
+  for (size_t t = 0; t < db.size(); ++t)
+    trie.count(db.begin(t), db.length(t),
+               bound[p], bound[p + 1], inc);
+\end{lstlisting}
+      \raggedright\small
+      Mỗi phần ghi vào một đoạn riêng của \texttt{counts} nên không cần đồng bộ. Tuy nhiên, phần
+      nào cũng phải quét \textbf{toàn bộ} CSDL, nên tổng cộng CSDL bị quét tới $8p$ lần.
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \centering\textbf{Atomic}
+\begin{lstlisting}
+auto inc = [shared](uint32_t c) {
+  #pragma omp atomic update
+  ++shared[c];
+};
+#pragma omp parallel for schedule(runtime)
+for (index_t t = 0; t < n; ++t)
+  trie.count(db.begin(t), db.length(t),
+             0, roots, inc);
+\end{lstlisting}
+      \raggedright\small
+      Chia giao dịch giống CD nhưng mọi luồng tăng chung một mảng đếm. Cách này không tốn bộ nhớ
+      phụ và không cần cộng gộp, nhưng cache line liên tục bị chuyển qua lại giữa các nhân.
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Các vấn đề hiệu năng và cách xử lý}
+  \begin{itemize}
+    \item \textbf{False sharing.} CD cộng gộp vào biến cục bộ rồi mới ghi \texttt{counts[c]} một
+          lần; khi sinh ứng viên, mỗi chunk ghi \texttt{parts[c]} một lần; trong DD, các phần ghi
+          vào những đoạn \texttt{counts} tách biệt.
+    \item \textbf{Cân bằng tải.} Sinh ứng viên và DD chia việc thành nhiều phần nhỏ (chunk 16 tập
+          cha, $8p$ phần) và phân phối động bằng \texttt{dynamic,1}. Vòng đếm trên giao dịch dùng
+          \texttt{schedule(runtime)}, mặc định \texttt{dynamic,64}, có thể đổi bằng
+          \texttt{-{}-schedule} hoặc \texttt{OMP\_SCHEDULE}.
+    \item \textbf{First-touch.} Mỗi luồng tự khởi tạo mảng đếm của mình trong vùng song song, để
+          vùng nhớ được cấp phát gần nhân sử dụng nó (có ích trên máy NUMA).
+    \item \textbf{Đồng hồ đo.} Trên MinGW, \texttt{omp\_get\_wtime} chỉ có độ phân giải 1 ms, không
+          đủ để đo các lượt ngắn, nên nhóm dùng \texttt{std::chrono::steady\_clock} (100 ns).
+    \item \textbf{Số luồng cố định.} Gọi \texttt{omp\_set\_dynamic(0)} để chương trình luôn chạy
+          đúng số luồng truyền vào qua \texttt{-t}.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Kiểm thử tính đúng đắn}
+  Trước khi đo tốc độ, nhóm kiểm tra tính đúng bằng chương trình \texttt{tests/test\_apriori.cpp},
+  gồm 6 nhóm kiểm thử:
+  \vspace{2mm}
+  \begin{enumerate}
+    \item \textbf{So với brute force}: 25 CSDL ngẫu nhiên $\times$ 5 ngưỡng $\times$ 4 chiến lược
+          $\times$ số luồng $\{1, 2, 3, 8\}$, tổng \hl{1\,625 trường hợp}; phải đúng cả tập phổ biến
+          lẫn support.
+    \item \textbf{Giới hạn kích thước itemset} $k_{\max} = 1, 2, 3$: kết quả phải trùng với brute
+          force có cùng giới hạn.
+    \item \textbf{Song song so với tuần tự}: 20\,000 giao dịch, 40 item, ngưỡng 1\%, với 2, 5 và
+          16 luồng (có cả số luồng lẻ và số luồng nhiều hơn số nhân).
+    \item \textbf{Ví dụ 4 giao dịch} ở phần trước: đúng 9 tập phổ biến với mọi chiến lược.
+    \item \textbf{Bộ đọc tệp}: xử lý đúng CRLF, dòng trống, tab, item lặp, dòng cuối không có ký tự
+          xuống dòng, và báo lỗi khi gặp ký tự lạ.
+    \item \textbf{Ngưỡng tương đối}: 100 giao dịch với $\minsup = 0{,}07$ phải ra ngưỡng 7 chứ không
+          phải 8 (tránh sai số làm tròn số thực).
+  \end{enumerate}
+  \vspace{2mm}
+  \src{Nhóm chạy lại bộ kiểm thử sau mỗi thay đổi lớn để chắc chắn việc tối ưu không làm sai kết
+  quả.}
+\end{frame}
+
+% =====================================================================
+\section{Thực nghiệm và đánh giá}
+
+\begin{frame}{Môi trường thực nghiệm}
   \centering
-  \IfFileExists{../report/figures/speedup.pdf}{%
-    \includegraphics[width=\linewidth]{speedup.pdf}}{TODO: sinh hình bằng scripts/plot\_results.py}
+  \small
+  \renewcommand{\arraystretch}{1.25}
+  \begin{tabular}{@{}llcclcl@{}}
+    \toprule
+    Máy & Bộ xử lý & Nhân vật lý & Luồng logic & Hệ điều hành & RAM & Số luồng $p$ \\
+    \midrule
+    M1 & Intel Core i5-6300U  & 2 & 4  & Fedora 45 (Linux) & 16 GB & $\{1, 2, 4\}$ \\
+    M2 & AMD Ryzen 7 8840HS   & 8 & 16 & Windows 11        & 16 GB & $\{1, 2, 4, 8, 16\}$ \\
+    M3 & Intel Core i7-11800H & 8 & 16 & Windows 11        & 32 GB & $\{1, 2, 4, 8, 16\}$ \\
+    M4 & AMD Ryzen 5 7235HS   & 4 & 8  & Windows 11        & 16 GB & $\{1, 2, 4, 8\}$ \\
+    \bottomrule
+  \end{tabular}
+
+  \vspace{5mm}
+  \raggedright
+  \begin{itemize}
+    \item M1 dùng G++ trên Linux; M2--M4 dùng MinGW trên Windows (G++ 16.2.1, CMake 3.29.2).
+    \item Số luồng thử là các lũy thừa của 2, cộng thêm mức bằng số luồng logic của từng máy.
+    \item Mỗi cấu hình chạy \textbf{35 lần}; tổng cộng \hl{9\,625 lần chạy} trên bốn máy.
+    \item Các cấu hình được chạy xen kẽ nhau để giảm ảnh hưởng của nhiệt độ và xung nhịp thay đổi
+          theo thời gian.
+  \end{itemize}
 \end{frame}
 
+\begin{frame}{Dữ liệu và chỉ số đánh giá}
+  \centering
+  \small
+  \renewcommand{\arraystretch}{1.2}
+  \begin{tabular}{@{}lrrrlr@{}}
+    \toprule
+    Bộ dữ liệu & Số giao dịch & Số item & Độ dài TB & Loại & $\minsup$ \\
+    \midrule
+    chess       &   3\,196 &      75 & 37,0 & dày            & 0,6 \\
+    mushroom    &   8\,124 &     119 & 23,0 & dày            & 0,1 \\
+    accidents   & 340\,183 &     468 & 33,8 & dày            & 0,5 \\
+    T40I10D100K & 100\,000 &     942 & 39,6 & thưa, tổng hợp & 0,01 \\
+    kosarak     & 990\,002 & 41\,270 &  8,1 & thưa           & 0,002 \\
+    \bottomrule
+  \end{tabular}
+
+  \vspace{4mm}
+  \raggedright
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \begin{itemize}\small
+        \item $T$: thời gian khai phá, không gồm đọc tệp; lấy \textbf{trung vị} của 35 lần chạy.
+        \item Tăng tốc $S_p = T_{\text{seq}} / T_p$, hiệu suất $E_p = S_p / p$.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{itemize}\small
+        \item CV = độ lệch chuẩn / trung bình: mức dao động của phép đo.
+        \item Gộp 5 bộ dữ liệu bằng \textbf{trung bình nhân} để không bộ nào chi phối kết quả.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+  \src{$\minsup$ được chọn riêng cho từng bộ dữ liệu để số tập phổ biến đủ lớn cho việc đánh giá.}
+\end{frame}
+
+\begin{frame}{Tính nhất quán và thời gian thực thi}
+  \begin{columns}[c]
+    \begin{column}{0.6\textwidth}
+      \centering
+      \includegraphics[width=\linewidth]{machines_times.pdf}
+    \end{column}
+    \begin{column}{0.38\textwidth}
+      \begin{itemize}\small
+        \item Cả \textbf{9\,625 lần chạy} đều cho cùng số tập phổ biến trên mỗi bộ dữ liệu, bất kể
+              máy, chiến lược hay số luồng.
+        \item Khi chạy tuần tự, \textbf{M2} nhanh nhất trên cả 5 bộ dữ liệu.
+        \item Với cấu hình song song nhanh nhất, \hl{M3} dẫn đầu trên cả 5 bộ, thời gian chỉ
+              0,219--0,998 giây.
+        \item accidents là bộ chạy tuần tự lâu nhất trên cả 4 máy.
+        \item Máy chạy tuần tự nhanh nhất chưa chắc là máy tăng tốc tốt nhất khi chạy song song.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{So sánh các chiến lược song song}
+  \begin{columns}[c]
+    \begin{column}{0.46\textwidth}
+      \centering
+      \includegraphics[height=0.8\textheight]{machines_strategies.pdf}
+    \end{column}
+    \begin{column}{0.52\textwidth}
+      \begin{itemize}
+        \item \textbf{CD} có cấu hình nhanh nhất ở \hl{17/20} cặp (máy, bộ dữ liệu).
+        \item \textbf{DD} phụ thuộc nhiều vào dữ liệu và kém hẳn trên kosarak: speedup chỉ
+              1,2--1,9\tms.
+        \item \textbf{Atomic} thường chậm hơn CD, rõ nhất trên accidents, nhưng có vài trường hợp
+              nhanh hơn CD.
+        \item Tuy vậy, CD không phải lúc nào cũng nhanh nhất.
+      \end{itemize}
+      \vspace{2mm}
+      \src{Nét đứt: lý tưởng $S = p$. Điểm rỗng: $p$ lớn hơn số nhân vật lý (SMT). Mỗi cột (máy)
+      một thang đo.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Các trường hợp tiêu biểu}
+  \centering
+  \small
+  \renewcommand{\arraystretch}{1.3}
+  \begin{tabular}{@{}L{3.3cm}L{4.9cm}L{5cm}@{}}
+    \toprule
+    Trường hợp & Kết quả & Nhận xét \\
+    \midrule
+    20 cặp (máy, bộ dữ liệu) & CD nhanh nhất ở 17 cặp & CD hiệu quả trên nhiều loại dữ liệu và phần cứng \\
+    kosarak, DD & speedup 1,2--1,9\tms; chậm hơn CD 2--4,2 lần & mỗi phần việc vẫn quét toàn bộ CSDL \\
+    accidents, M3, $p = 16$ & CD đạt 7,83\tms; Atomic chỉ 2,69\tms & chi phí đồng bộ làm mất phần lớn lợi ích khi tăng luồng \\
+    T40I10D100K và kosarak, M4 & Atomic nhanh hơn CD 3--7\% & Atomic không phải lúc nào cũng kém \\
+    chess, M1, $p = 2$ & DD nhanh hơn cấu hình CD tốt nhất khoảng 2\% & chênh lệch nhỏ, trong khi phép đo trên M1 dao động lớn \\
+    \bottomrule
+  \end{tabular}
+
+  \vspace{4mm}
+  \raggedright
+  \begin{itemize}
+    \item Chia tập ứng viên (DD) không giúp giảm tổng chi phí nếu mỗi phần vẫn phải quét lại toàn bộ
+          CSDL; kosarak có gần 1 triệu giao dịch nên DD chịu thiệt nhiều nhất.
+    \item Chiến lược nào nhanh hơn còn tùy vào cách chia việc, số lần quét CSDL và chi phí đồng bộ.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Khả năng tăng tốc và hiệu suất của CD}
+  \centering
+  \includegraphics[width=0.8\linewidth]{machines_speedup.pdf}
+
+  \vspace{2mm}
+  \raggedright
+  \begin{itemize}
+    \item Khi dùng hết luồng logic (trung bình nhân trên 5 bộ dữ liệu): M1 2,32\tms, M2 4,58\tms,
+          \hl{M3 7,75\tms}, M4 4,20\tms.
+    \item Hiệu suất giảm dần khi tăng số luồng. Dải màu là khoảng min--max trên 5 bộ dữ liệu.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Tăng tốc, hiệu suất và tác dụng của SMT}
+  \centering
+  \small
+  \renewcommand{\arraystretch}{1.25}
+  \begin{tabular}{@{}lccccc@{}}
+    \toprule
+    Máy & $S_p$ tại số nhân & $S_p$ tại số luồng & $E_p$ tại số luồng & Tăng thêm & $T_{CD}(1)/T_{CD}(p)$ \\
+        & vật lý & logic & logic & nhờ SMT & tại luồng logic \\
+    \midrule
+    M1 & 2,05 ($p = 2$) & 2,32 ($p = 4$)  & 0,58 & 13\% & 2,17 \\
+    M2 & 4,17 ($p = 8$) & 4,58 ($p = 16$) & \hl{0,29} & 10\% & 4,53 \\
+    M3 & 5,77 ($p = 8$) & \hl{7,75} ($p = 16$) & 0,48 & 34\% & 7,40 \\
+    M4 & 3,39 ($p = 4$) & 4,20 ($p = 8$)  & 0,52 & 24\% & 3,98 \\
+    \bottomrule
+  \end{tabular}
+
+  \vspace{4mm}
+  \raggedright
+  \begin{itemize}
+    \item Dùng thêm luồng logic (SMT) giúp tăng tốc thêm 10--34\% trên cả 4 máy, thấp hơn nhiều so
+          với mức tăng gấp đôi số luồng.
+    \item Trên M2 với accidents, speedup giảm từ 4,32\tms{} (8 luồng) xuống 3,33\tms{} (16 luồng) ở
+          mọi lần đo; nhóm chưa đo nhiệt độ và xung nhịp nên chưa rõ nguyên nhân.
+    \item Speedup được tính so với \texttt{seq}, trong khi CD chạy 1 luồng đã nhanh hơn \texttt{seq}
+          1--7\%; cột cuối loại bỏ chênh lệch này.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Phân bố thời gian thực thi}
+  \centering
+  \includegraphics[width=0.78\linewidth]{machines_breakdown.pdf}
+
+  \vspace{2mm}
+  \raggedright
+  \begin{itemize}
+    \item Đếm support (kể cả lượt 1) chiếm từ \hl{89,8\%} (mushroom) đến \hl{99,0\%} (accidents)
+          thời gian chạy tuần tự, gần như không đổi giữa các máy. Vì vậy nhóm tập trung song song
+          hóa bước này.
+    \item Khi bước đếm đã nhanh, các bước còn lại (sinh ứng viên, dựng trie, tiền xử lý) sẽ giới
+          hạn mức tăng tốc, đúng như định luật Amdahl.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Độ ổn định của phép đo}
+  \begin{columns}[c]
+    \begin{column}{0.55\textwidth}
+      \centering
+      \includegraphics[width=\linewidth]{machines_noise.pdf}
+    \end{column}
+    \begin{column}{0.42\textwidth}
+      \centering
+      \small
+      \begin{tabular}{@{}lcc@{}}
+        \toprule
+        Máy & CV trung vị & CV lớn nhất \\
+        \midrule
+        M1 & 8,4\% & 20,3\% \\
+        M2 & 3,6\% & 6,8\% \\
+        M3 & \hl{2,2\%} & 5,1\% \\
+        M4 & 5,8\% & 14,4\% \\
+        \bottomrule
+      \end{tabular}
+
+      \vspace{3mm}
+      \raggedright
+      \begin{itemize}\small
+        \item M3 ổn định nhất, M1 dao động nhiều nhất.
+        \item Trên M1 và M4, các lần chạy đầu thường chậm hơn các lần sau.
+        \item Chạy xen kẽ và lấy trung vị giúp giảm ảnh hưởng của các lần đo bất thường. Với M1
+              và M4, các chênh lệch nhỏ cần được xem xét thận trọng.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% =====================================================================
 \section{Kết luận}
+
 \begin{frame}{Kết luận}
-  % TODO
+  \begin{itemize}
+    \item Nhóm đã cài đặt Apriori tuần tự và ba chiến lược song song bằng OpenMP (CD, DD, Atomic);
+          kết quả được kiểm thử với brute force và với bản tuần tự.
+    \item Cả 9\,625 lần chạy trên 4 máy và 5 bộ dữ liệu đều cho cùng số tập phổ biến.
+    \item \textbf{CD} nhanh nhất ở 17/20 cặp (máy, bộ dữ liệu); khi dùng hết luồng logic, CD tăng
+          tốc từ 2,32\tms{} (M1) đến \hl{7,75\tms} (M3).
+    \item \textbf{DD} kém khi CSDL có nhiều giao dịch vì mỗi phần việc phải quét lại toàn bộ dữ
+          liệu; \textbf{Atomic} bị chậm khi nhiều luồng cùng tăng một bộ đếm.
+    \item Mức tăng tốc phụ thuộc nhiều vào phần cứng: SMT chỉ thêm 10--34\%, và M2 dù chạy tuần
+          tự nhanh nhất lại có hiệu suất song song thấp nhất.
+  \end{itemize}
+
+  \vspace{3mm}
+  \begin{block}{Tóm lại}
+    OpenMP giúp giảm đáng kể thời gian khai phá tập phổ biến bằng Apriori, nhưng không có chiến
+    lược hay số luồng nào tốt nhất cho mọi bộ dữ liệu và mọi máy.
+  \end{block}
+\end{frame}
+
+\begin{frame}{Hạn chế và hướng phát triển}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \begin{block}{Hạn chế}
+        \begin{itemize}\small
+          \item Một số công đoạn còn chạy tuần tự (dựng trie, lọc $L_k$), làm hạn chế mức tăng
+                tốc khi tăng số luồng.
+          \item Mỗi chiến lược có chi phí riêng: bộ nhớ phụ (CD), quét lại CSDL (DD), đồng bộ
+                (Atomic).
+          \item Kết quả mới đúng trong phạm vi các bộ dữ liệu, ngưỡng và máy đã thử; chưa đo
+                nhiệt độ và xung nhịp CPU.
+          \item Trên dữ liệu thực nghiệm mới so sánh số tập phổ biến, chưa đối chiếu từng itemset;
+                chưa làm bước sinh luật kết hợp.
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{block}{Hướng phát triển}
+        \begin{itemize}\small
+          \item Song song hóa thêm các công đoạn còn tuần tự.
+          \item Cải thiện cách chia việc để giảm mất cân bằng tải giữa các luồng.
+          \item Giảm bộ nhớ phụ và số lần quét CSDL.
+          \item Mở rộng thực nghiệm: thêm bộ dữ liệu, đo mức dùng bộ nhớ, nhiệt độ và xung nhịp.
+          \item Sinh luật kết hợp, đánh giá bằng Confidence và Lift.
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Tài liệu tham khảo}
+  \footnotesize
+  \begin{thebibliography}{9}
+    \setlength{\itemsep}{2pt}
+    \bibitem{agrawal1993mining} R. Agrawal, T. Imieliński, A. Swami.
+      Mining association rules between sets of items in large databases.
+      \emph{Proc. ACM SIGMOD}, 1993, pp.~207--216.
+    \bibitem{openmp52} OpenMP Architecture Review Board.
+      \emph{OpenMP Application Programming Interface, Version 5.2}, 2021.
+    \bibitem{agrawal1996parallel} R. Agrawal, J. C. Shafer.
+      Parallel mining of association rules. \emph{IEEE TKDE}, 8(6):962--969, 1996.
+    \bibitem{agrawal1994fast} R. Agrawal, R. Srikant.
+      Fast algorithms for mining association rules. \emph{Proc. 20th VLDB}, 1994, pp.~487--499.
+    \bibitem{fimi} B. Goethals, M. J. Zaki.
+      Frequent Itemset Mining Dataset Repository. \url{https://fimi.uantwerpen.be/data/}
+    \bibitem{borgelt2003efficient} C. Borgelt.
+      Efficient implementations of Apriori and Eclat. \emph{FIMI'03 Workshop}, CEUR Workshop
+      Proceedings, vol.~90, 2003.
+  \end{thebibliography}
+\end{frame}
+
+\begin{frame}[plain]
+  \centering
+  \vfill
+  {\usebeamercolor[fg]{titlelike}\Large\bfseries Cảm ơn thầy và các bạn đã lắng nghe}
+  \vfill
 \end{frame}
 
 \end{document}

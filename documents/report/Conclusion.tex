@@ -1,0 +1,45 @@
+\section{Kết luận và hướng phát triển}
+\label{sec:conclusion}
+
+\subsection{Kết luận}
+\label{subsec:conclusion}
+
+Trong phạm vi đề tài, nhóm đã tìm hiểu và triển khai thuật toán Apriori nhằm khai phá các tập mục phổ biến từ cơ sở dữ liệu giao dịch. Bên cạnh phiên bản tuần tự, đề tài tập trung nghiên cứu và xây dựng các phương pháp xử lý song song nhằm phân chia công việc đếm độ hỗ trợ cho nhiều luồng xử lý.
+
+Cụ thể, chương trình triển khai ba phương pháp song song gồm phân phối giao dịch (Count Distribution), phân phối tập ứng viên (Data Distribution) và cập nhật nguyên tử (Atomic). Mỗi phương pháp có cách tổ chức công việc và xử lý bộ đếm khác nhau, từ đó tạo ra những đặc điểm riêng về sử dụng bộ nhớ, truy cập dữ liệu và phối hợp giữa các luồng.
+
+Quá trình thực hiện cũng bao gồm việc tổ chức dữ liệu giao dịch, sinh tập ứng viên theo nguyên tắc Apriori, đếm độ hỗ trợ và xác định các tập mục thỏa mãn ngưỡng hỗ trợ tối thiểu. Chương trình được kiểm thử thông qua việc đối chiếu kết quả giữa các phương pháp và với kết quả tính toán tham chiếu trên nhiều trường hợp dữ liệu khác nhau.
+
+Thông qua thực nghiệm trên các bộ dữ liệu được lựa chọn, đề tài tiến hành đánh giá thời gian thực thi, hệ số tăng tốc và hiệu suất song song khi thay đổi số lượng luồng. Các kết quả này cung cấp cơ sở để quan sát khả năng cải thiện hiệu năng của từng phương pháp cũng như sự khác biệt giữa các cấu hình thực nghiệm. Nhìn chung, quá trình triển khai cho thấy việc lựa chọn cách phân chia công việc và tổ chức truy cập dữ liệu có vai trò quan trọng đối với hiệu quả xử lý song song của thuật toán Apriori.
+
+\subsection{Hạn chế}
+\label{subsec:limitations}
+
+Bên cạnh những nội dung đã thực hiện, chương trình vẫn còn một số hạn chế nhất định.
+
+Thứ nhất, quá trình xử lý chưa được song song hóa ở tất cả các bước của thuật toán. Một số công đoạn vẫn được thực hiện tuần tự, do đó có thể giới hạn mức tăng tốc tổng thể khi số lượng luồng được tăng lên.
+
+Thứ hai, ba phương pháp song song có những chi phí riêng trong quá trình thực thi. Phương pháp phân phối giao dịch cần bộ nhớ bổ sung để lưu trữ bộ đếm của từng luồng; phương pháp phân phối tập ứng viên yêu cầu các luồng duyệt toàn bộ cơ sở dữ liệu; trong khi phương pháp cập nhật nguyên tử có thể phát sinh chi phí đồng bộ hóa khi nhiều luồng cùng cập nhật bộ đếm. Những yếu tố này có thể ảnh hưởng đến hiệu năng tùy theo đặc điểm của dữ liệu và cấu hình xử lý.
+
+Thứ ba, phạm vi đánh giá thực nghiệm còn phụ thuộc vào các bộ dữ liệu, ngưỡng hỗ trợ và môi trường phần cứng đã lựa chọn. Do đó, kết quả thu được chưa đủ để khái quát hiệu năng của các phương pháp đối với mọi loại cơ sở dữ liệu giao dịch.
+
+Ngoài ra, đề tài hiện tập trung vào việc tìm kiếm các tập mục phổ biến và xác định độ hỗ trợ tương ứng, chưa mở rộng sang bước sinh luật kết hợp và đánh giá các luật thông qua những chỉ số như độ tin cậy (Confidence) hay độ nâng (Lift).
+
+\subsection{Hướng phát triển}
+\label{subsec:future_work}
+
+Từ những hạn chế trên, chương trình có thể được tiếp tục phát triển theo một số hướng sau:
+
+\begin{itemize}
+    \item \textbf{Mở rộng phạm vi xử lý song song:} Nghiên cứu khả năng song song hóa thêm các công đoạn hiện vẫn được thực hiện tuần tự, nhằm giảm thời gian xử lý tổng thể.
+
+    \item \textbf{Cải thiện cách phân chia công việc:} Nghiên cứu các phương pháp phân phối công việc phù hợp hơn với sự khác biệt về số lượng ứng viên và đặc điểm của các giao dịch, qua đó hạn chế tình trạng mất cân bằng tải giữa các luồng.
+
+    \item \textbf{Giảm chi phí tài nguyên:} Tiếp tục cải thiện cách tổ chức bộ nhớ và truy cập dữ liệu, đặc biệt đối với những phương pháp cần lưu trữ nhiều bộ đếm hoặc phải duyệt cơ sở dữ liệu nhiều lần.
+
+    \item \textbf{Mở rộng đánh giá thực nghiệm:} Thử nghiệm trên nhiều bộ dữ liệu có quy mô và đặc điểm khác nhau, đồng thời xem xét thêm mức sử dụng bộ nhớ và các chi phí phát sinh trong quá trình xử lý song song.
+
+    \item \textbf{Mở rộng chức năng khai phá:} Phát triển thêm bước sinh luật kết hợp từ các tập mục phổ biến, kết hợp với việc đánh giá luật thông qua các chỉ số như Confidence và Lift.
+\end{itemize}
+
+Những hướng phát triển trên có thể giúp chương trình được hoàn thiện hơn cả về hiệu năng xử lý và phạm vi chức năng, đồng thời cung cấp thêm cơ sở để đánh giá các phương pháp khai phá tập phổ biến song song trong những điều kiện dữ liệu và môi trường thực thi khác nhau.

@@ -1,0 +1,9 @@
+\subsection{Mục tiêu nghiên cứu}
+
+\begin{itemize}
+    \item \textbf{Xây dựng phiên bản cơ sở (Baseline):} Cài đặt hoàn chỉnh thuật toán Apriori tuần tự nhằm làm mốc chuẩn đối chiếu về tính đúng đắn của kết quả (tập các frequent itemsets và giá trị support) cũng như thời gian thực thi.
+
+    \item \textbf{Thiết kế và cài đặt các phiên bản song song bằng OpenMP:} Hiện thực hóa ít nhất hai chiến lược song song hóa thuật toán Apriori trên kiến trúc bộ nhớ dùng chung, bao gồm \textit{Count Distribution} (phân chia dữ liệu giao dịch cho các luồng để đếm cục bộ, sau đó tổng hợp kết quả) và \textit{Data Distribution} (phân chia tập ứng viên cho các luồng xử lý). Các phiên bản song song cần đảm bảo đầu ra hoàn toàn trùng khớp với phiên bản tuần tự.
+
+    \item \textbf{Đánh giá hiệu năng:} Đo lường và phân tích mức độ tăng tốc -- \textit{speedup} (lần) và hiệu suất -- \textit{efficiency} của các phiên bản song song theo số luồng, ngưỡng hỗ trợ tối thiểu -- \textit{minimum support} và đặc điểm của tập dữ liệu.
+\end{itemize}

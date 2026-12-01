@@ -44,10 +44,6 @@ output/
 *.vrb
 *.xdv
 _minted*/
-# Compiled documents (the final submission can be added with `git add -f`).
-# Figures in documents/report/figures/*.pdf are NOT ignored.
-documents/report/main.pdf
-documents/slides/main.pdf
 
 # ---- Python ------------------------------------------------------------------
 __pycache__/
